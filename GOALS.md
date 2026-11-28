@@ -6,7 +6,7 @@
 
 ## Vision (one line)
 
-A self-hosted Copilot-review relay: a GitHub Actions ping wakes a Cloudflare-hosted Devin (free `swe-2-1-max`) running the owner's own review-specialized environment, which posts a rich PR review as `telstar[bot]`.
+A self-hosted Copilot-review relay: a GitHub Actions ping wakes a Cloudflare-hosted Devin (free `swe-2-1-max`) running the owner's own review-specialized environment, which posts a rich PR review as `telstar-review[bot]`.
 
 ## Boring tier
 
@@ -22,7 +22,7 @@ A self-hosted Copilot-review relay: a GitHub Actions ping wakes a Cloudflare-hos
 
 ### Review output
 
-- Posts via GitHub Reviews API as `telstar[bot]` (GitHub App installation token).
+- Posts via GitHub Reviews API as `telstar-review[bot]` (GitHub App installation token).
 - Review type `COMMENT` (v1; APPROVE/REQUEST_CHANGES deferred).
 - Severity label on every inline comment (High/Medium/Low).
 - ` ```suggestion ` blocks where a fix is concrete.
@@ -92,7 +92,7 @@ A resident Devin on the **free, unlimited `swe-2-1-max`** running the owner's **
 ## Done criteria
 
 1. `curl https://<worker>.workers.dev/health` → 200.
-2. Public test repo + caller workflow: open a PR → within ≤10 min (incl. cold start) one `COMMENT` review by `telstar[bot]` with ≥1 inline comment on a valid diff line + summary body with telstar badge.
+2. Public test repo + caller workflow: open a PR → within ≤10 min (incl. cold start) one `COMMENT` review by `telstar-review[bot]` with ≥1 inline comment on a valid diff line + summary body with telstar badge.
 3. Push a second commit → incremental review of the new commits; no duplicate findings.
 4. `/telstar review` → new review; garbage comment → ignored.
 5. Draft PR → nothing; ready-for-review → fires.

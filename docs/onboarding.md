@@ -33,7 +33,7 @@ relay — the review itself runs on the Cloudflare side.
    | `TELSTAR_SHARED_SECRET` | The shared HMAC secret. The caller maps it to the reusable workflow's `TELSTAR_SECRET` input — the names differ because the secret is shared by more than this workflow |
 
 3. Open a PR. The `route` job reports `configured=true` and a
-   `telstar[bot]` `COMMENT` review follows (allow for container cold start).
+   `telstar-review[bot]` `COMMENT` review follows (allow for container cold start).
 
 ## The `@v1` pin
 
@@ -56,7 +56,7 @@ comment keeps the human-readable version next to the SHA.
 - **Drafts:** `opened` on a draft fires nothing; `ready_for_review` does.
   Comment commands on a draft PR do fire — an explicit command is explicit.
 - **Bots:** bot-authored PRs and bot comments are ignored (also keeps
-  `telstar[bot]`'s own review output from re-triggering).
+  `telstar-review[bot]`'s own review output from re-triggering).
 - **`issue_comment` needs `pull-requests: read`** on the `route` job — the
   comment payload carries no head SHA, so one `gh api` call resolves it.
   Everything stays seconds of runner time.

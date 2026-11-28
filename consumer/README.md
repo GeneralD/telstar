@@ -1,7 +1,7 @@
 # telstar consumer
 
 Copy this directory's contents into the root of a repository you want
-reviewed. PRs in that repo then get a `telstar[bot]` review — the same
+reviewed. PRs in that repo then get a `telstar-review[bot]` review — the same
 trigger surface as Copilot review, running on a self-hosted Devin.
 
 ## What you get
@@ -24,7 +24,7 @@ trigger surface as Copilot review, running on a self-hosted Devin.
 ## Expected output
 
 Within ~10 minutes (container cold start included) the PR gets one `COMMENT`
-review authored by `telstar[bot]` — severity-labelled inline comments
+review authored by `telstar-review[bot]` — severity-labelled inline comments
 plus a summary body. A clean PR still gets a review saying so; silence
 means something is wrong. Commenting `/telstar review` produces another
 one.

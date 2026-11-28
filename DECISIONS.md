@@ -7,7 +7,7 @@
 - [init] Hono on both runtimes: ~12kB buys typed env + middleware chain (verify-signature → dedup → resolve-container) and is the CF lingua franca — rejected plain fetch handler (reinvents routing/middleware; golden's starter skeleton gives a working shape) — era ring: `export default app` on Workers, `@hono/node-server serve()` in container, never mixed
 - [init] native DO `ctx.container` API + `durable_object` scheduling policy: post-GA pattern — rejected `@cloudflare/containers` `Container` class (deprecated upstream) (developers.cloudflare.com/containers/guides/migrate-to-durable-object-container-api/)
 - [init] named DOs `getByName("{owner}/{repo}#{pr}")` for single-flight + dedup — rejected Queues (extra component), KV (eventually consistent, can't dedup reliably); DO serialization makes "one review in flight per PR" free (developers.cloudflare.com/containers/configuration/scaling-and-routing/)
-- [init] GitHub App `telstar[bot]` for review identity: real bot author = Copilot parity — user choice — rejected PAT (posts as user, dies with user access) and forwarded `GITHUB_TOKEN` (posts as github-actions[bot], token crosses the wire)
+- [init] GitHub App `telstar-review[bot]` for review identity: real bot author = Copilot parity — user choice — rejected PAT (posts as user, dies with user access) and forwarded `GITHUB_TOKEN` (posts as github-actions[bot], token crosses the wire)
 - [init] App private key lives in CF Worker secret; DO mints the 1h installation token and passes it to the container via `start({env})`: the App key never enters the container — rejected minting in-container (key material in the longer-lived, less controlled layer)
 - [init] shared-secret edge auth + repo allowlist v1: matches the decided design — rejected GitHub OIDC JWT verification (heavier; documented upgrade path) (docs.github.com securely-using-pull_request_target)
 - [init] `COMMENT` review type only in v1 — Copilot's own default; REQUEST_CHANGES deferred to config later
@@ -18,7 +18,7 @@
 - [init] MIT license — public repo standard, logged per repo-creation contract
 - [init] label set = unprefixed (greenfield mode)
 - [Q1] Cloudflare Workers Paid plan status → provisional: assumed yes; deploy step blocked until auth confirmed (billing est. ~$5.10/mo at 100 reviews — dominated by the $5 plan itself)
-- [Q2] GitHub App `telstar` registration → provisional: user creates it (App ID + private key → CF secrets); a PAT fallback code path is kept feature-flagged until then
+- [Q2] GitHub App registration → resolved: created as `telstar-review` (App ID 5962270, installed on GeneralD/telstar) because the name `telstar` is reserved by an existing user account; permissions PR write + Contents read + Metadata read, webhook off. GitHub issues PKCS#1 keys; the Worker secret stores a PKCS#8 conversion (`openssl pkcs8 -topk8 -nocrypt`) since WebCrypto `importKey` only takes PKCS#8. PAT fallback code path stays feature-flagged
 - [Q3] re-review command word → provisional: `/telstar review` + `/telstar full review` (avoids colliding with official `/devin review` app grammar)
 - [Q4] same-PR concurrent triggers → provisional: reject-with-status-comment if a job for that SHA is in flight; new SHA = new job
 - [workflows] `consumer/` replaces `examples/consumer-repo/` (squad scope owns `consumer/**`); ADR convention kept — self-contained dir mirroring the target layout + per-dir README

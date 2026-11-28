@@ -6,7 +6,7 @@
 
 **A self-hosted Copilot-review relay**: a GitHub Actions ping wakes a
 Cloudflare-hosted Devin (`swe-2-1-max`, free on this account) running a
-review-specialized environment, which posts a rich PR review as `telstar[bot]`.
+review-specialized environment, which posts a rich PR review as `telstar-review[bot]`.
 
 ```mermaid
 graph LR
@@ -29,7 +29,7 @@ in `docs/onboarding.md`; commands in `docs/commands.md`.
    in the default template).
 2. Consumer repo: copy `consumer/` contents, set the `TELSTAR_URL` and
    `TELSTAR_SHARED_SECRET` Actions secrets.
-3. Open a PR → a `telstar[bot]` review arrives.
+3. Open a PR → a `telstar-review[bot]` review arrives.
 
 ## Limits
 

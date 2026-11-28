@@ -56,5 +56,5 @@ review-relevant triggers, so the constraint only bites custom
 extensions.
 
 The relay answers `202` and reviews asynchronously; the review lands on the
-PR as a `telstar[bot]` GitHub review of type `COMMENT`. A `4xx`/`5xx` from
+PR as a `telstar-review[bot]` GitHub review of type `COMMENT`. A `4xx`/`5xx` from
 the relay fails the workflow run — a visible failure beats a silent one.

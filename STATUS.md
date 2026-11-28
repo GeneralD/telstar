@@ -32,7 +32,7 @@ Plugin + workflows merged; spike #2 GO (linux devin posts real reviews); edge sq
 ## Smell these (judgment queue, running on provisionals)
 
 - ~~Q1 Cloudflare Workers Paid~~ → resolved: contracted
-- Q2 GitHub App `telstar` registration (App ID + private key) → provisional: you create it; PAT fallback kept. "Q2 pat" to switch primary
+- ~~Q2 GitHub App~~ → resolved: `telstar-review` (App ID 5962270) created + installed on telstar; key at `~/.local/state/telstar/` (PKCS#8 copy for the Worker)
 - Q3 command word → provisional: `/telstar review`, `/telstar full review`. "Q3 <word>" to change
 - Q4 same-SHA concurrent triggers → provisional: reject with status comment. "Q4 queue" to queue instead
 
