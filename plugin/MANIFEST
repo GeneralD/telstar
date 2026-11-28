@@ -48,6 +48,6 @@ gh/bin/gh-reaction -> home/node/.config/gh/bin/gh-reaction
 # authored in this repo — no upstream copy (see plugin/README.md)
 authored -> home/node/.config/devin/config.json
 authored -> home/node/.config/devin/AGENTS.md
-authored -> home/node/.config/devin/prompts/review.md
+authored -> home/node/.config/telstar/review-prompt.md
 authored -> home/node/.config/gh/config.yml
 authored -> home/node/.devin/rules

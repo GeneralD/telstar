@@ -11,7 +11,7 @@ FROM ${NODE_IMAGE}
 ARG GH_VERSION=2.106.0
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \
-      ca-certificates curl git openssh-client \
+      ca-certificates curl git jq openssh-client \
     && rm -rf /var/lib/apt/lists/*
 RUN arch="$(dpkg --print-architecture)" \
     && curl -sSfL "https://github.com/cli/cli/releases/download/v${GH_VERSION}/gh_${GH_VERSION}_linux_${arch}.tar.gz" \
