@@ -1,0 +1,94 @@
+# Thin caller — routes this repo's PR events to the telstar relay. The only
+# job that talks to the relay is the `uses:` call below; everything else is
+# routing. Mirrors consumer/.github/workflows/telstar.yml with ONE deliberate
+# difference — the `uses:` ref is `./` local, not `@v1` (see below).
+#
+# Skips quietly (no red CI) when TELSTAR_URL/TELSTAR_SHARED_SECRET are unset:
+# fork PRs receive no secrets, and a repo that has not onboarded has none —
+# the `route` job emits a notice and the `review` job never fires.
+# See docs/onboarding.md, docs/commands.md.
+name: telstar
+
+on:
+  pull_request:
+    types: [opened, ready_for_review]
+  issue_comment:
+    types: [created]
+
+permissions:
+  contents: read
+
+jobs:
+  route:
+    # Drafts and bot PRs are skipped; only comments that START with the
+    # command word on a PR count (one command per comment). The word is one
+    # repo configuration variable — set vars.TELSTAR_COMMAND to change it
+    # (default `/telstar`, matching docs/commands.md).
+    if: >-
+      (github.event_name == 'pull_request' &&
+       github.event.pull_request.draft == false &&
+       github.event.pull_request.user.type != 'Bot') ||
+      (github.event_name == 'issue_comment' &&
+       github.event.issue.pull_request &&
+       github.event.comment.user.type != 'Bot' &&
+       (startsWith(github.event.comment.body, format('{0} review', vars.TELSTAR_COMMAND || '/telstar')) ||
+        startsWith(github.event.comment.body, format('{0} full review', vars.TELSTAR_COMMAND || '/telstar'))))
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    permissions:
+      pull-requests: read
+    outputs:
+      configured: ${{ steps.route.outputs.configured }}
+      pr_number: ${{ steps.route.outputs.pr_number }}
+      head_sha: ${{ steps.route.outputs.head_sha }}
+    steps:
+      - id: route
+        env:
+          GH_TOKEN: ${{ github.token }}
+          URL: ${{ secrets.TELSTAR_URL }}
+          SECRET: ${{ secrets.TELSTAR_SHARED_SECRET }}
+          EVENT_NAME: ${{ github.event_name }}
+          REPO: ${{ github.repository }}
+          ISSUE_NUMBER: ${{ github.event.issue.number }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+
+          # Fail closed and quietly: no secrets means a fork PR or a repo that
+          # has not onboarded — both are documented no-ops, not errors.
+          if [ -z "$URL" ] || [ -z "$SECRET" ]; then
+            echo "::notice::telstar not configured (TELSTAR_URL / TELSTAR_SHARED_SECRET unset) — skipping review request"
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          echo "configured=true" >> "$GITHUB_OUTPUT"
+
+          # The issue_comment payload carries no head SHA — resolve it via the
+          # API (read-only token). pull_request payloads carry it already.
+          if [ "$EVENT_NAME" = "issue_comment" ]; then
+            pr="$ISSUE_NUMBER"
+            sha="$(gh api "repos/$REPO/pulls/$pr" --jq .head.sha)"
+          else
+            pr="$PR_NUMBER"
+            sha="$PR_HEAD_SHA"
+          fi
+          echo "pr_number=$pr" >> "$GITHUB_OUTPUT"
+          echo "head_sha=$sha" >> "$GITHUB_OUTPUT"
+
+  review:
+    needs: route
+    if: needs.route.outputs.configured == 'true'
+    # `./` local ref, deliberately unlike consumers' `@v1`: the self caller
+    # must exercise the reusable file IN THIS COMMIT (that is the parity
+    # proof), and a `uses:` ref that cannot resolve fails the workflow at
+    # queue time — before any `if:` — so an external ref here could never be
+    # fail-closed on a branch where the tag does not point yet.
+    uses: ./.github/workflows/telstar-review.yml
+    with:
+      repo: ${{ github.repository }}
+      pr_number: ${{ needs.route.outputs.pr_number }}
+      head_sha: ${{ needs.route.outputs.head_sha }}
+    secrets:
+      TELSTAR_URL: ${{ secrets.TELSTAR_URL }}
+      TELSTAR_SECRET: ${{ secrets.TELSTAR_SHARED_SECRET }}

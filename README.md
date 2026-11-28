@@ -19,16 +19,16 @@ graph LR
 ## Status
 
 Bootstrapping under a `hackathon` run — see `GOALS.md`, `PRODUCT.md`,
-`STATUS.md`. Usage docs land with the first deploy; `examples/consumer-repo/`
-will carry the copy-paste caller.
+`STATUS.md`. `consumer/` carries the copy-paste caller and onboarding lives
+in `docs/onboarding.md`; commands in `docs/commands.md`.
 
 ## Quickstart (target shape)
 
 1. Deploy: `wrangler deploy` (Workers Paid plan required; see
    `docs/deploy.md` for the scoped API token — `Containers:Edit` is **not**
    in the default template).
-2. Consumer repo: copy `examples/consumer-repo/` contents, set the
-   `TELSTAR_SHARED_SECRET` Actions secret.
+2. Consumer repo: copy `consumer/` contents, set the `TELSTAR_URL` and
+   `TELSTAR_SHARED_SECRET` Actions secrets.
 3. Open a PR → a `telstar[bot]` review arrives.
 
 ## Limits

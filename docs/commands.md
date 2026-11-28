@@ -1,0 +1,60 @@
+# telstar command surface
+
+Two surfaces: automatic PR events and PR-comment commands. Both funnel into
+the same reusable workflow and one `POST /review` to the relay.
+
+## Automatic triggers
+
+| Event | Condition | Result |
+|---|---|---|
+| `pull_request` `opened` | non-draft, non-bot author | review request |
+| `pull_request` `ready_for_review` | non-bot author | review request |
+| `pull_request` (draft `opened`) | — | skipped; nothing fires until ready |
+| PR by a bot | — | skipped |
+| fork PR | — | no secrets → quiet skip (`::notice::` on the run) |
+
+## Comment commands
+
+Post a comment **on a PR** whose body *starts with* the command. One command
+per comment; anything else in the body is ignored. Bot comments never match.
+
+| Command | `command` sent to relay | Effect |
+|---|---|---|
+| `/telstar review` | `review` | Review the current head — incremental since the last telstar review, full-review fallback |
+| `/telstar full review` | `full-review` | Re-review the whole changeset |
+
+Reserved (relay schema already accepts, not wired to a command yet):
+`/telstar describe` → `describe`.
+
+## Changing the command word
+
+The word `/telstar` is a single configurable value: set the Actions
+**variable** `TELSTAR_COMMAND` in the consumer repo (Settings → Secrets and
+variables → Actions → Variables). Both sides read it — the caller's comment
+filter (`vars.TELSTAR_COMMAND || '/telstar'`) and the reusable workflow's
+command parse — so one variable changes the grammar consistently. The two
+sub-commands (`review`, `full review`) are fixed.
+
+The default deliberately avoids `/devin review`, which belongs to the
+official Devin GitHub App.
+
+## What a command becomes
+
+The reusable workflow derives `event` and `command` from the trigger context
+and POSTs the relay contract (`worker/src/routes/review.schema.ts`):
+
+| Trigger | `event` | `command` |
+|---|---|---|
+| `pull_request` any type | the event `action` (`opened`, `ready_for_review`, …) | — |
+| `issue_comment` matching the word | `command` | `review` or `full-review` |
+
+`event` is the raw `pull_request` action, so it must stay inside the
+schema enum (`opened`, `reopened`, `synchronize`, `ready_for_review`,
+`command`). Adding other caller types (e.g. `labeled`) sends a value the
+relay rejects with `400` — the schema's review actions cover the
+review-relevant triggers, so the constraint only bites custom
+extensions.
+
+The relay answers `202` and reviews asynchronously; the review lands on the
+PR as a `telstar[bot]` GitHub review of type `COMMENT`. A `4xx`/`5xx` from
+the relay fails the workflow run — a visible failure beats a silent one.
