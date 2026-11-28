@@ -54,7 +54,9 @@ jobs:
           # Passed via env, never interpolated into the script — a comment
           # body is untrusted input and must not reach the shell as code.
           COMMENT_BODY: ${{ github.event.comment.body }}
-          COMMAND_WORD: ${{ vars.TELSTAR_COMMAND || '/telstar' }}
+          # Space-separated command words; vars.TELSTAR_COMMAND overrides
+          # ALL defaults with one custom word.
+          COMMAND_WORDS: ${{ vars.TELSTAR_COMMAND || '/telstar @telstar @telstar-review' }}
           TELSTAR_URL: ${{ secrets.TELSTAR_URL }}
           TELSTAR_SECRET: ${{ secrets.TELSTAR_SECRET }}
         run: |
@@ -66,10 +68,13 @@ jobs:
           command=""
           if [ "$EVENT_NAME" = "issue_comment" ]; then
             event="command"
-            case "$COMMENT_BODY" in
-              "$COMMAND_WORD full review"*) command="full-review" ;;
-              "$COMMAND_WORD review"*) command="review" ;;
-            esac
+            # Intentional word splitting: COMMAND_WORDS is a list.
+            for word in $COMMAND_WORDS; do
+              case "$COMMENT_BODY" in
+                "$word full review"*) command="full-review"; break ;;
+                "$word review"*) command="review"; break ;;
+              esac
+            done
           else
             event="$EVENT_ACTION"
           fi

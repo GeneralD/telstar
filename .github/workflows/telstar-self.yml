@@ -11,7 +11,7 @@ name: telstar
 
 on:
   pull_request:
-    types: [opened, ready_for_review]
+    types: [opened, ready_for_review, synchronize]
   issue_comment:
     types: [created]
 
@@ -20,10 +20,11 @@ permissions:
 
 jobs:
   route:
-    # Drafts and bot PRs are skipped; only comments that START with the
-    # command word on a PR count (one command per comment). The word is one
-    # repo configuration variable — set vars.TELSTAR_COMMAND to change it
-    # (default `/telstar`, matching docs/commands.md).
+    # Drafts and bot PRs are skipped; only comments that START with a
+    # command word on a PR count (one command per comment). Default words:
+    # `/telstar`, `@telstar` and `@telstar-review` (the App's slug, which
+    # renders as a real mention). vars.TELSTAR_COMMAND replaces ALL defaults
+    # with a single custom word — matching docs/commands.md.
     if: >-
       (github.event_name == 'pull_request' &&
        github.event.pull_request.draft == false &&
@@ -32,7 +33,12 @@ jobs:
        github.event.issue.pull_request &&
        github.event.comment.user.type != 'Bot' &&
        (startsWith(github.event.comment.body, format('{0} review', vars.TELSTAR_COMMAND || '/telstar')) ||
-        startsWith(github.event.comment.body, format('{0} full review', vars.TELSTAR_COMMAND || '/telstar'))))
+        startsWith(github.event.comment.body, format('{0} full review', vars.TELSTAR_COMMAND || '/telstar')) ||
+        (!vars.TELSTAR_COMMAND &&
+         (startsWith(github.event.comment.body, '@telstar review') ||
+          startsWith(github.event.comment.body, '@telstar full review') ||
+          startsWith(github.event.comment.body, '@telstar-review review') ||
+          startsWith(github.event.comment.body, '@telstar-review full review')))))
     runs-on: ubuntu-latest
     timeout-minutes: 2
     permissions:

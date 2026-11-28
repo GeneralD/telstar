@@ -18,22 +18,27 @@ the same reusable workflow and one `POST /review` to the relay.
 Post a comment **on a PR** whose body *starts with* the command. One command
 per comment; anything else in the body is ignored. Bot comments never match.
 
+The command word may be `/telstar`, `@telstar`, or `@telstar-review`
+(the GitHub App's slug — that form renders as a real mention, like
+`@codex review`):
+
 | Command | `command` sent to relay | Effect |
 |---|---|---|
-| `/telstar review` | `review` | Review the current head — incremental since the last telstar review, full-review fallback |
-| `/telstar full review` | `full-review` | Re-review the whole changeset |
+| `/telstar review` · `@telstar review` · `@telstar-review review` | `review` | Review the current head — incremental since the last telstar review, full-review fallback |
+| `/telstar full review` · `@telstar full review` · `@telstar-review full review` | `full-review` | Re-review the whole changeset |
 
 Reserved (relay schema already accepts, not wired to a command yet):
 `/telstar describe` → `describe`.
 
 ## Changing the command word
 
-The word `/telstar` is a single configurable value: set the Actions
-**variable** `TELSTAR_COMMAND` in the consumer repo (Settings → Secrets and
-variables → Actions → Variables). Both sides read it — the caller's comment
-filter (`vars.TELSTAR_COMMAND || '/telstar'`) and the reusable workflow's
-command parse — so one variable changes the grammar consistently. The two
-sub-commands (`review`, `full review`) are fixed.
+The three default words are a set, and one Actions **variable** —
+`TELSTAR_COMMAND` in the consumer repo (Settings → Secrets and variables →
+Actions → Variables) — replaces ALL of them with a single custom word.
+Both sides read it — the caller's comment filter
+(`vars.TELSTAR_COMMAND || …`) and the reusable workflow's command parse —
+so one variable changes the grammar consistently. The two sub-commands
+(`review`, `full review`) are fixed.
 
 The default deliberately avoids `/devin review`, which belongs to the
 official Devin GitHub App.
