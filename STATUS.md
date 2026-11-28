@@ -51,3 +51,7 @@ Plugin + workflows merged; spike #2 GO (linux devin posts real reviews); edge sq
 ## Latest screen
 
 `docs/assets/hero.png` in README.
+
+## Live
+
+Deployed to a `<worker>.<account>.workers.dev` host (Workers Paid plan). The account ID is pinned in `wrangler.jsonc`; the hostname itself is not committed — the repo is public and it embeds an account name.
