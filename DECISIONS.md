@@ -17,7 +17,7 @@
 - [init] `setInactivityTimeout` + DO alarm renewal for reviews >10min: DO inactivity clock does not renew on container work — the design's top risk, covered by spike `container-lifecycle`
 - [init] MIT license — public repo standard, logged per repo-creation contract
 - [init] label set = unprefixed (greenfield mode)
-- [Q1] Cloudflare Workers Paid plan status → provisional: assumed yes; deploy step blocked until auth confirmed (billing est. ~$5.10/mo at 100 reviews — dominated by the $5 plan itself)
+- [Q1] Cloudflare Workers Paid plan → resolved: contracted on the personal account; `account_id` pinned in wrangler.jsonc so a multi-account login cannot deploy elsewhere
 - [Q2] GitHub App registration → resolved: created as `telstar-review` (App ID 5962270, installed on GeneralD/telstar) because the name `telstar` is reserved by an existing user account; permissions PR write + Contents read + Metadata read, webhook off. GitHub issues PKCS#1 keys; the Worker secret stores a PKCS#8 conversion (`openssl pkcs8 -topk8 -nocrypt`) since WebCrypto `importKey` only takes PKCS#8. PAT fallback code path stays feature-flagged
 - [Q3] re-review command word → provisional: `/telstar review` + `/telstar full review` (avoids colliding with official `/devin review` app grammar)
 - [Q4] same-PR concurrent triggers → provisional: reject-with-status-comment if a job for that SHA is in flight; new SHA = new job
@@ -29,3 +29,6 @@
 - [#3] env payload stays `plugin/rootfs/` mirroring `$HOME` (committed `COPY plugin/rootfs/ /` contract), not a flat `plugin/env/` — the real constraint was no literal `.devin` dir via the Write tool; `.devin/rules` is a symlink into `.config/devin/rules`, matching the source machine's own layout so both `~/.devin/rules` (what Devin reads) and `~/.config/devin/rules` (what ported files reference) resolve
 - [#3] verdict: peer-review ported verbatim incl. its APPROVE/REQUEST_CHANGES table; the v1 COMMENT clamp lives in the task prompt (prompts/review.md) + AGENTS.md guidance, not in the ported skill
 - [model] review default effort = `swe-2-1-medium` (was `-max`) — user choice after the squads hit the free-model rate limit; all variants are Free, medium trades a little depth for staying under the limit. Override path (caller input → Worker allowlist → `devin -p --model`) tracked as a follow-up so important repos can opt into `-max`. Hackathon squads also run medium via `SQUAD_MODEL` in `.hackathon/run-squad.sh`
+- [deploy] `account_id` committed to wrangler.jsonc — it identifies the account, not a credential; the hostname is NOT committed (embeds the account name — flagged by the first live telstar-review on #16)
+- [deploy] GitHub App secrets live only in Worker secrets + `~/.local/state/telstar/`; the PKCS#8 key copy is what `TELSTAR_APP_PRIVATE_KEY` holds. Reusable-workflow callers map `TELSTAR_SHARED_SECRET` → `TELSTAR_SECRET`
+- [deploy] `pr_number` must pass through `fromJSON()` — job outputs are strings and a `type: number` workflow_call input rejects them at queue time with no job and no annotation (found live on #15)
