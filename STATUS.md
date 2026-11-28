@@ -54,4 +54,4 @@ Plugin + workflows merged; spike #2 GO (linux devin posts real reviews); edge sq
 
 ## Live
 
-Deployed at `https://telstar.yumejustice.workers.dev` (Workers Paid, personal account).
+Deployed to a `<worker>.<account>.workers.dev` host (Workers Paid plan). The account ID is pinned in `wrangler.jsonc`; the hostname itself is not committed — the repo is public and it embeds an account name.
