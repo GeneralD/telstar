@@ -1,3 +1,4 @@
+# BuildKit per-Dockerfile ignore file (container/Dockerfile.dockerignore).
 # Build context is the repo root (COPY plugin/rootfs/ /) — keep it tight.
 .git
 .github

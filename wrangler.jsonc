@@ -11,10 +11,21 @@
       },
     ],
   },
-  // `durable_object` scheduling policy: image + instance size are passed to
-  // ctx.container.start() at runtime (post-GA API), not declared here.
-  // TODO(edge): verify exact post-GA `containers` block keys against
-  // developers.cloudflare.com/containers/configuration/wrangler/ before deploy.
+  // `durable_object` scheduling policy (post-GA): wrangler only declares the
+  // named images; ctx.container.start() picks the image + instance size at
+  // runtime. `build_context` is repo root — the Dockerfile COPYs plugin/rootfs.
+  "containers": [
+    {
+      "class_name": "ReviewRunner",
+      "scheduling_policy": "durable_object",
+      "images": {
+        "base": {
+          "dockerfile": "./container/Dockerfile",
+          "build_context": ".",
+        },
+      },
+    },
+  ],
   "migrations": [
     {
       "tag": "v1",
