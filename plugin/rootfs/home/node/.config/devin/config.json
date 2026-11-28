@@ -109,8 +109,8 @@
     ]
   },
   "agent": {
-    "model": "swe-2-1-max",
-    "subagent_model": "swe-2-1-max",
+    "model": "swe-2-1-medium",
+    "subagent_model": "swe-2-1-medium",
     "show_history_on_continue": false
   },
   "attribution": false,

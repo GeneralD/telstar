@@ -5,7 +5,7 @@
 ![telstar — a relay satellite beaming a review signal down to a ground station](docs/assets/hero.png)
 
 **A self-hosted Copilot-review relay**: a GitHub Actions ping wakes a
-Cloudflare-hosted Devin (`swe-2-1-max`, free on this account) running a
+Cloudflare-hosted Devin (`swe-2-1`, medium effort by default — free on this account) running a
 review-specialized environment, which posts a rich PR review as `telstar-review[bot]`.
 
 ```mermaid

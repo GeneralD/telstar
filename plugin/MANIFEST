@@ -15,7 +15,7 @@
 #   - `$HOME` -> `~`              (literal $HOME is a source-machine leak; a
 #                                  quoted `"$HOME/x"` is rewritten as `~/x`)
 #   - `model:` frontmatter lines dropped under agents/ — the env pins its
-#     model in config.json (`swe-2-1-max`); a foreign pin must not survive.
+#     model in config.json (`swe-2-1-medium` default); a foreign pin must not survive.
 #
 # review engine
 devin/skills/peer-review/SKILL.md -> home/node/.config/devin/skills/peer-review/SKILL.md

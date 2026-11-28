@@ -6,7 +6,7 @@
 
 ## Vision (one line)
 
-A self-hosted Copilot-review relay: a GitHub Actions ping wakes a Cloudflare-hosted Devin (free `swe-2-1-max`) running the owner's own review-specialized environment, which posts a rich PR review as `telstar-review[bot]`.
+A self-hosted Copilot-review relay: a GitHub Actions ping wakes a Cloudflare-hosted Devin (free `swe-2-1`, medium effort by default) running the owner's own review-specialized environment, which posts a rich PR review as `telstar-review[bot]`.
 
 ## Boring tier
 
@@ -70,7 +70,7 @@ A self-hosted Copilot-review relay: a GitHub Actions ping wakes a Cloudflare-hos
 
 ## Differentiator
 
-A resident Devin on the **free, unlimited `swe-2-1-max`** running the owner's **own review-specialized environment** — review persona, conventions, and cost ceiling are owned, not rented per-review from GitHub. Carriers:
+A resident Devin on the **free, unlimited `swe-2-1` family (medium by default, `low`…`max` selectable)** running the owner's **own review-specialized environment** — review persona, conventions, and cost ceiling are owned, not rented per-review from GitHub. Carriers:
 
 1. The relay itself — Copilot-parity UX without Copilot's quota.
 2. The plugin — the same review on a stock Devin would be poorer; the curated env is the point.
@@ -98,7 +98,7 @@ A resident Devin on the **free, unlimited `swe-2-1-max`** running the owner's **
 5. Draft PR → nothing; ready-for-review → fires.
 6. Fork PR → no secrets → fail closed, visibly.
 7. Private repo + Actions balance exhausted → workflow never runs (documented parity).
-8. In-container: `devin auth status` OK with provisioned credentials; `devin models list` shows `swe-2-1-max`.
+8. In-container: `devin auth status` OK with provisioned credentials; `devin models list` shows the `swe-2-1-*` variants (default `swe-2-1-medium`).
 9. Idle → no running container instance (dashboard/`wrangler`).
 10. `docker history`/image grep → no credentials/tokens baked.
 11. README-only onboarding: fresh repo + caller → first PR reviewed.

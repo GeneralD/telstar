@@ -12,7 +12,7 @@ review needs.
 rootfs/home/node/
 ├── .config/
 │   ├── devin/
-│   │   ├── config.json        # authored: swe-2-1-max pin, permission
+│   │   ├── config.json        # authored: swe-2-1-medium default, permission
 │   │   │                      # policy, deny-guard hook, no machine wiring
 │   │   ├── AGENTS.md          # authored: review-only global rules
 │   │   ├── prompts/review.md  # authored: devin -p prompt template
