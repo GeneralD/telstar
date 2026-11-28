@@ -2,7 +2,7 @@
 
 ![status](https://img.shields.io/badge/status-bootstrapping-orange) ![license](https://img.shields.io/badge/license-MIT-blue)
 
-<!-- hero image lands via the docs task — docs/assets/hero.png -->
+![telstar — a relay satellite beaming a review signal down to a ground station](docs/assets/hero.png)
 
 **A self-hosted Copilot-review relay**: a GitHub Actions ping wakes a
 Cloudflare-hosted Devin (`swe-2-1-max`, free on this account) running a
