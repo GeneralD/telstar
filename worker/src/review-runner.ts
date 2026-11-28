@@ -26,7 +26,7 @@ const IDLE_KEEP_MS = 2 * 60_000; // post-done warm window for the next job
 const READY_TIMEOUT_MS = 90_000;
 const READY_POLL_MS = 250;
 const STATUS_TIMEOUT_MS = 15_000;
-const TOKEN_REUSE_MS = 45 * 60_000; // warm-reuse window << 1h token life
+const TOKEN_MARGIN_MS = 5 * 60_000; // warm reuse requires expiry beyond the job ceiling
 
 type RunnerContainer = Pick<
   Container,
@@ -53,6 +53,7 @@ type JobRecord = {
   lastProgressAt: number;
   finishedAt: number | null;
   tokenIssuedAt: number | null;
+  tokenExpiresAt: number | null; // null = PAT / non-expiring
   credsHash: string;
   exitCode: number | null;
   reviewUrl: string | null;
@@ -82,7 +83,9 @@ const ignored = (p: Promise<unknown>): Promise<void> =>
   );
 
 export class ReviewRunnerCore {
-  private monitoring: Promise<void> | undefined;
+  // Bumps on every deliberate destroy so a monitor attached to an older
+  // container generation can't finish a newer job's record.
+  private generation = 0;
 
   constructor(
     private readonly ctx: RunnerCtx,
@@ -92,10 +95,10 @@ export class ReviewRunnerCore {
     if (container?.running) {
       // DO restarted while its container lives (eviction recovery): re-attach
       // exit observation and make sure the keepalive alarm is armed.
-      this.observeExit();
       void ctx.blockConcurrencyWhile(async () => {
         const rec = await ctx.storage.get<JobRecord>("job");
         if (rec?.state !== "running") return;
+        this.observeExit(rec.jobId);
         await ignored(container.setInactivityTimeout(INACTIVITY_MS));
         await ctx.storage.setAlarm(Date.now() + ALARM_MS);
       });
@@ -180,9 +183,11 @@ export class ReviewRunnerCore {
       const warm =
         container.running &&
         current?.tokenIssuedAt != null &&
-        Date.now() - current.tokenIssuedAt < TOKEN_REUSE_MS &&
+        (current.tokenExpiresAt === null ||
+          current.tokenExpiresAt - Date.now() > MAX_REVIEW_MS + TOKEN_MARGIN_MS) &&
         current.credsHash === credsHash;
 
+      let mintedExpiresAt: number | null = null;
       if (!warm) {
         const image = container.images.base;
         if (!image)
@@ -192,7 +197,8 @@ export class ReviewRunnerCore {
           );
         const token = await this.mint(req);
         if (token instanceof Response) return token;
-        if (container.running) await ignored(container.destroy(new Error("reconfigure")));
+        mintedExpiresAt = token.expiresAt;
+        if (container.running) await this.retire(container, "reconfigure");
         try {
           container.start({
             image,
@@ -208,12 +214,11 @@ export class ReviewRunnerCore {
           console.error("telstar: container start failed", err);
           return json({ status: "start-failed" }, 500);
         }
-        this.observeExit();
         await ignored(container.setInactivityTimeout(INACTIVITY_MS));
         try {
           await this.waitReady(container);
         } catch (err) {
-          await ignored(container.destroy(new Error("listener never became ready")));
+          await this.retire(container, "listener never became ready");
           void this.note(req, "the review container failed to start — check worker logs");
           return json({ status: "start-failed", reason: String(err) }, 503);
         }
@@ -227,12 +232,14 @@ export class ReviewRunnerCore {
         lastProgressAt: Date.now(),
         finishedAt: null,
         tokenIssuedAt: warm && current ? current.tokenIssuedAt : Date.now(),
+        tokenExpiresAt: warm && current ? current.tokenExpiresAt : mintedExpiresAt,
         credsHash,
         exitCode: null,
         reviewUrl: null,
         reason: null,
       };
       await this.ctx.storage.put("job", rec);
+      this.observeExit(rec.jobId);
       await this.ctx.storage.setAlarm(Date.now() + ALARM_MS);
       this.ctx.waitUntil(this.consumeJob(container, rec));
       return json({ status: "started", job_id: rec.jobId, reused: warm }, 202);
@@ -335,13 +342,13 @@ export class ReviewRunnerCore {
   }
 
   private async abort(rec: JobRecord, reason: string): Promise<void> {
-    if (this.ctx.container) await ignored(this.ctx.container.destroy(new Error(reason)));
+    if (this.ctx.container) await this.retire(this.ctx.container, reason);
     await this.finish(rec, { exitCode: -1, reason });
   }
 
   private async supersede(old: JobRecord, next: ReviewRequest): Promise<void> {
     if (this.ctx.container)
-      await ignored(this.ctx.container.destroy(new Error(`superseded by ${next.head_sha}`)));
+      await this.retire(this.ctx.container, `superseded by ${next.head_sha}`);
     old.state = "failed";
     old.finishedAt = Date.now();
     old.exitCode = -1;
@@ -408,28 +415,36 @@ export class ReviewRunnerCore {
     throw new Error("container listener not ready within 90s");
   }
 
-  private observeExit(): void {
+  // Deliberate teardown: bumps the generation first so the retiring
+  // container's monitor can't race a finish onto the next job's record.
+  private async retire(container: RunnerContainer, reason: string): Promise<void> {
+    this.generation++;
+    await ignored(container.destroy(new Error(reason)));
+  }
+
+  // Each start attaches its own monitor, bound to its container generation
+  // and (when known) the job it was observing — stale monitors no-op.
+  private observeExit(jobId?: string): void {
     const container = this.ctx.container;
-    if (!container || this.monitoring) return;
-    this.monitoring = container
-      .monitor()
-      .then(async () => {
-        const rec = await this.ctx.storage.get<JobRecord>("job");
-        if (rec?.state === "running")
-          await this.finish(rec, { exitCode: -1, reason: "container exited mid-review" });
-      })
-      .catch(async (err: unknown) => {
-        const rec = await this.ctx.storage.get<JobRecord>("job");
-        if (rec?.state === "running")
-          await this.finish(rec, {
+    if (!container) return;
+    const gen = this.generation;
+    const settle = async (done: JobDone): Promise<void> => {
+      if (gen !== this.generation) return;
+      const rec = await this.ctx.storage.get<JobRecord>("job");
+      if (rec?.state !== "running") return;
+      if (jobId !== undefined && rec.jobId !== jobId) return;
+      await this.finish(rec, done);
+    };
+    this.ctx.waitUntil(
+      container.monitor().then(
+        () => settle({ exitCode: -1, reason: "container exited mid-review" }),
+        (err: unknown) =>
+          settle({
             exitCode: -1,
             reason: `container error: ${err instanceof Error ? err.message : String(err)}`,
-          });
-      })
-      .finally(() => {
-        this.monitoring = undefined;
-      });
-    this.ctx.waitUntil(this.monitoring);
+          }),
+      ),
+    );
   }
 
   private async note(req: ReviewRequest, body: string): Promise<void> {

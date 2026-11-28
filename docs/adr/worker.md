@@ -34,7 +34,8 @@ zod-openapi/Drizzle/Scalar/pino payload. Three middlewares:
   `setInactivityTimeout` (15m floor) while the DO is alive; a 60s storage
   alarm re-wakes an evicted DO which reconciles via GET /status; staleness
   cutoff 10m; hard ceiling 50m — under the 1h installation-token lifetime
-  (2m post-done warm window, 45m token-reuse window).
+  (2m post-done warm window; warm reuse only when the current token
+  outlives the 50m ceiling plus a 5m margin — a PAT never expires).
 - GitHub App `telstar-review` (bot login `telstar-review[bot]`): the key is
   PKCS#8-only — GitHub's PKCS#1 `BEGIN RSA PRIVATE KEY` is rejected with the
   conversion hint `openssl pkcs8 -topk8 -nocrypt -in key.pem -out key.pkcs8.pem`.

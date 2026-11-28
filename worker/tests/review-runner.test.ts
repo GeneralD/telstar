@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ReviewRunnerCore, type RunnerCtx } from "../src/review-runner";
+import { sha256Hex } from "../src/lib/bytes";
 import type { Env } from "../src/env";
 
 // Fakes mirror the live contract: storage persists across "evictions", the
@@ -144,6 +145,13 @@ const flush = async (pending: Promise<unknown>[]) => {
   await pending.at(-1);
 };
 
+// Bodies POSTed to the PR comments endpoint — the PR-side visibility path.
+const commentBodies = () =>
+  vi
+    .mocked(fetch)
+    .mock.calls.filter(([input]) => String(input).includes("/comments"))
+    .map(([, init]) => String(init?.body));
+
 beforeEach(() => {
   vi.stubGlobal(
     "fetch",
@@ -232,6 +240,56 @@ describe("ReviewRunnerCore /job", () => {
     await pending.at(-1);
     expect(rec()).toMatchObject({ state: "running" });
     expect((rec()?.req as { head_sha: string }).head_sha).toBe("ffffffffffffffff");
+    // The retired container's monitor must not post "exited mid-review" —
+    // the supersede note is the only PR-side signal for the old job.
+    expect(commentBodies().some((b) => b.includes("exited mid-review"))).toBe(false);
+    expect(commentBodies().some((b) => b.includes("superseded"))).toBe(true);
+  });
+});
+
+describe("ReviewRunnerCore warm reuse", () => {
+  const seedFinished = async (
+    over: Record<string, unknown>,
+  ): Promise<ReturnType<typeof makeCtx> & { container: FakeContainer }> => {
+    const c = makeContainer();
+    c.running = true; // still warm from the previous job
+    const box = makeCtx(c);
+    await box.ctx.storage.put("job", {
+      jobId: "j0",
+      req: JOB,
+      state: "done",
+      startedAt: Date.now() - 70 * 60_000,
+      lastProgressAt: Date.now() - 70 * 60_000,
+      finishedAt: Date.now() - 10 * 60_000,
+      tokenIssuedAt: Date.now() - 10 * 60_000,
+      credsHash: await sha256Hex("[devin]"),
+      exitCode: 0,
+      reviewUrl: "https://gh/r/0",
+      reason: null,
+      ...over,
+    });
+    return Object.assign(box, { container: c });
+  };
+
+  it("reuses the container when the token outlives the ceiling plus margin", async () => {
+    const expiresAt = Date.now() + 60 * 60_000;
+    const box = await seedFinished({ tokenExpiresAt: expiresAt });
+    const res = await new ReviewRunnerCore(box.ctx, makeEnv()).fetch(postJob());
+    expect(res.status).toBe(202);
+    expect(await res.json()).toMatchObject({ status: "started", reused: true });
+    expect(box.container.starts).toHaveLength(0); // no cold start, no new mint
+    await flush(box.pending);
+    expect(box.rec()).toMatchObject({ tokenExpiresAt: expiresAt });
+  });
+
+  it("cold-starts when the token dies inside the job ceiling", async () => {
+    const box = await seedFinished({ tokenExpiresAt: Date.now() + 30 * 60_000 });
+    const res = await new ReviewRunnerCore(box.ctx, makeEnv()).fetch(postJob());
+    expect(res.status).toBe(202);
+    expect(await res.json()).toMatchObject({ status: "started", reused: false });
+    expect(box.container.starts).toHaveLength(1);
+    await flush(box.pending);
+    expect(box.rec()).toMatchObject({ tokenExpiresAt: null }); // PAT mint
   });
 });
 
@@ -244,6 +302,7 @@ describe("ReviewRunnerCore alarm", () => {
     lastProgressAt: Date.now() - 60_000,
     finishedAt: null,
     tokenIssuedAt: Date.now() - 60_000,
+    tokenExpiresAt: null,
     credsHash: "x",
     exitCode: null,
     reviewUrl: null,
@@ -280,7 +339,9 @@ describe("ReviewRunnerCore alarm", () => {
     await new ReviewRunnerCore(box.ctx, makeEnv()).alarm();
     expect(box.container.destroys).toHaveLength(1);
     expect(box.rec()).toMatchObject({ state: "failed" });
-    expect(vi.mocked(fetch)).toHaveBeenCalled(); // note() posted PR-side
+    // abort owns the verdict — exactly one failure comment, none from the
+    // retired container's monitor.
+    expect(commentBodies().filter((b) => b.includes("review failed"))).toHaveLength(1);
   });
 
   it("finishes from /status when the stream was dropped (reconciliation)", async () => {
@@ -323,6 +384,30 @@ describe("ReviewRunnerCore container exit", () => {
     await pending[0]; // the monitor() chain finishes the record
     expect(rec()).toMatchObject({ state: "failed", exitCode: -1 });
     c.jobStream?.close();
+    await pending.at(-1);
+  });
+
+  it("observes the NEW container after a supersede — its exit fails the new job", async () => {
+    const c = makeContainer();
+    const streams: ReturnType<typeof openStream>[] = [];
+    c.nextJob = () => {
+      const s = openStream();
+      c.jobStream = s;
+      streams.push(s);
+      return s.stream;
+    };
+    const { ctx, pending, rec } = makeCtx(c);
+    const runner = new ReviewRunnerCore(ctx, makeEnv());
+    await runner.fetch(postJob());
+    await runner.fetch(postJob({ ...JOB, head_sha: "ffffffffffffffff" }));
+    c.exit(); // the post-supersede container dies mid-review
+    await pending.at(-2); // the new monitor's settle chain
+    expect(rec()).toMatchObject({
+      state: "failed",
+      exitCode: -1,
+      reason: expect.stringContaining("exited mid-review"),
+    });
+    streams.forEach((s) => s.close());
     await pending.at(-1);
   });
 });
