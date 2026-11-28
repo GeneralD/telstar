@@ -18,12 +18,15 @@ RUN arch="$(dpkg --print-architecture)" \
       | tar -xz -C /usr/local/bin --strip-components=2 "gh_${GH_VERSION}_linux_${arch}/bin/gh" \
     && gh --version
 COPY --from=devin /usr/local/lib/node_modules /usr/local/lib/node_modules
-COPY --from=devin /usr/local/bin/devin /usr/local/bin/devin
+# npm's /usr/local/bin/devin is a symlink to bin/devin.js inside the package;
+# COPY --from dereferences it and the launcher then can't resolve its sibling
+# platform package. Recreate the link instead of copying it.
+RUN ln -s /usr/local/lib/node_modules/devin/bin/devin.js /usr/local/bin/devin
 # Review-specialized devin env: plugin/rootfs mirrors container $HOME root (/).
 COPY plugin/rootfs/ /
 COPY container/entrypoint.sh /entrypoint.sh
 COPY container/src/ /opt/telstar/
-RUN chmod +x /entrypoint.sh
+RUN chmod +x /entrypoint.sh && chown -R node:node /home/node
 USER node
 ENV PORT=8080
 EXPOSE 8080

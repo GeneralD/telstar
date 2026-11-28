@@ -1,7 +1,7 @@
 # Thin caller — routes this repo's PR events to the telstar relay. The only
 # job that talks to the relay is the `uses:` call below; everything else is
-# routing. Copy of consumer/.github/workflows/telstar.yml — keep them
-# identical: this repo runs exactly what consumers run (the parity proof).
+# routing. Mirrors consumer/.github/workflows/telstar.yml with ONE deliberate
+# difference — the `uses:` ref is `./` local, not `@v1` (see below).
 #
 # Skips quietly (no red CI) when TELSTAR_URL/TELSTAR_SHARED_SECRET are unset:
 # fork PRs receive no secrets, and a repo that has not onboarded has none —
@@ -79,7 +79,12 @@ jobs:
   review:
     needs: route
     if: needs.route.outputs.configured == 'true'
-    uses: GeneralD/telstar/.github/workflows/telstar-review.yml@v1
+    # `./` local ref, deliberately unlike consumers' `@v1`: the self caller
+    # must exercise the reusable file IN THIS COMMIT (that is the parity
+    # proof), and a `uses:` ref that cannot resolve fails the workflow at
+    # queue time — before any `if:` — so an external ref here could never be
+    # fail-closed on a branch where the tag does not point yet.
+    uses: ./.github/workflows/telstar-review.yml
     with:
       repo: ${{ github.repository }}
       pr_number: ${{ needs.route.outputs.pr_number }}

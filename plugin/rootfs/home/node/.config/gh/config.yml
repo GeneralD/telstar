@@ -1,0 +1,5 @@
+# gh CLI config for the review env — carries only the alias the ported
+# peer-review flow calls. Auth arrives via GH_TOKEN at run time, so no
+# hosts.yml is baked in.
+aliases:
+  reaction: '!~/.config/gh/bin/gh-reaction "$@"'

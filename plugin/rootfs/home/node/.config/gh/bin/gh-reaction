@@ -1,0 +1,155 @@
+#!/usr/bin/env bash
+#
+# gh-reaction: add OR remove an emoji reaction on any GitHub PR/issue
+# surface, hiding the REST-vs-GraphQL split and the lowercase-vs-UPPERCASE
+# content gotcha.
+#
+# Usage:
+#   gh reaction [--remove] --pr <number> <emoji>          # PR body
+#   gh reaction [--remove] --issue <number> <emoji>       # issue body (alias of --pr)
+#   gh reaction [--remove] --comment <id> <emoji>         # conversation / issue comment
+#   gh reaction [--remove] --inline <id> <emoji>          # PR inline review comment
+#   gh reaction [--remove] --review <id> --of-pr <n> <emoji>   # top-level review body
+#   gh reaction [--remove] --review-node <node_id> <emoji>     # review body by GraphQL id
+#
+# Options:
+#   -R, --repo <owner>/<repo>   target repo (default: current repo)
+#       --of-pr <number>        PR that owns the --review (required with --review)
+#       --remove                remove the reaction instead of adding it
+#                               (aliases: --undo, --rm, -d)
+#   -h, --help                  show this help
+#
+# Emoji — case-insensitive, REST or GraphQL spelling both accepted:
+#   eyes 👀 | +1 / thumbsup 👍 | -1 / thumbsdown 👎 | heart ❤️ |
+#   rocket 🚀 | hooray / tada 🎉 | laugh 😄 | confused 😕
+#
+# Why this exists: GitHub exposes reactions through TWO different APIs.
+# Issue/PR bodies and comments take a REST POST with a *lowercase* content
+# value (eyes, +1). Top-level review BODIES have no REST reactions endpoint
+# (`/pulls/.../reviews/<id>/reactions` 404s) — they are reactable only via
+# the GraphQL `addReaction` mutation, whose content enum is *UPPERCASE*
+# (EYES, THUMBS_UP). This wrapper picks the right API + spelling so callers
+# never have to. Removal goes through GraphQL `removeReaction` on the
+# subject's node id (resolved from the REST object's `node_id`), which drops
+# the viewer's reaction without needing a reaction-id lookup, so one code
+# path covers every surface. Adding is idempotent (re-adding returns the
+# existing one); removing a reaction that isn't there is a harmless no-op.
+
+set -u
+set -o pipefail
+
+prog=${0##*/}
+
+die() {
+    printf '%s: %s\n' "$prog" "$*" >&2
+    exit 1
+}
+
+usage() {
+    sed -n '3,31p' "$0" | sed 's/^# \{0,1\}//'
+}
+
+# Map a friendly / REST / GraphQL emoji name to both canonical spellings.
+# Sets globals `rest` (lowercase REST value) and `gql` (UPPERCASE enum).
+normalize_emoji() {
+    local lc
+    lc=$(printf '%s' "$1" | tr '[:upper:]' '[:lower:]')
+    case "$lc" in
+        eyes|👀)                            rest=eyes;     gql=EYES ;;
+        +1|thumbsup|thumbs_up|'👍')         rest=+1;       gql=THUMBS_UP ;;
+        -1|thumbsdown|thumbs_down|'👎')     rest=-1;       gql=THUMBS_DOWN ;;
+        heart|'❤️'|'❤'|'♥')                rest=heart;    gql=HEART ;;
+        rocket|'🚀')                        rest=rocket;   gql=ROCKET ;;
+        hooray|tada|'🎉')                   rest=hooray;   gql=HOORAY ;;
+        laugh|'😄'|'😆')                    rest=laugh;    gql=LAUGH ;;
+        confused|'😕')                      rest=confused; gql=CONFUSED ;;
+        *) die "unknown reaction \"$1\" — use one of: eyes +1 -1 heart rocket hooray laugh confused" ;;
+    esac
+}
+
+repo=""
+kind=""
+id=""
+of_pr=""
+emoji=""
+mode=add
+
+while [ $# -gt 0 ]; do
+    case "$1" in
+        -R|--repo)      [ $# -ge 2 ] || die "$1 needs a value"; repo=$2; shift 2 ;;
+        --pr|--issue|--body) [ $# -ge 2 ] || die "$1 needs a value"; kind=body;        id=$2; shift 2 ;;
+        --comment)      [ $# -ge 2 ] || die "$1 needs a value"; kind=comment;     id=$2; shift 2 ;;
+        --inline)       [ $# -ge 2 ] || die "$1 needs a value"; kind=inline;      id=$2; shift 2 ;;
+        --review)       [ $# -ge 2 ] || die "$1 needs a value"; kind=review;      id=$2; shift 2 ;;
+        --review-node)  [ $# -ge 2 ] || die "$1 needs a value"; kind=review-node; id=$2; shift 2 ;;
+        --of-pr)        [ $# -ge 2 ] || die "$1 needs a value"; of_pr=$2; shift 2 ;;
+        --remove|--undo|--rm|-d) mode=remove; shift ;;
+        -h|--help)      usage; exit 0 ;;
+        --)             shift; [ -z "$emoji" ] && [ $# -gt 0 ] && { emoji=$1; shift; } ;;
+        -*)             die "unknown flag $1 (try --help)" ;;
+        *)              [ -z "$emoji" ] || die "unexpected argument \"$1\""; emoji=$1; shift ;;
+    esac
+done
+
+[ -n "$kind" ]  || die "no target — pass one of --pr / --issue / --comment / --inline / --review / --review-node (try --help)"
+[ -n "$id" ]    || die "missing target id"
+[ -n "$emoji" ] || die "missing emoji (try --help)"
+[ "$kind" = review ] && [ -z "$of_pr" ] && die "--review needs --of-pr <pr-number> to resolve the review node id"
+
+if [ -z "$repo" ]; then
+    repo=$(gh repo view --json nameWithOwner --jq .nameWithOwner 2>/dev/null) \
+        || die "could not determine the repo — pass -R <owner>/<repo>"
+fi
+
+normalize_emoji "$emoji"
+
+# Resolve the target's GraphQL node id. REST objects all carry node_id, and
+# --review-node already IS a node id. Used by every removal and by review adds.
+resolve_node() {
+    case "$kind" in
+        body)        gh api "repos/$repo/issues/$id" --jq .node_id ;;
+        comment)     gh api "repos/$repo/issues/comments/$id" --jq .node_id ;;
+        inline)      gh api "repos/$repo/pulls/comments/$id" --jq .node_id ;;
+        review)      gh api "repos/$repo/pulls/$of_pr/reviews/$id" --jq .node_id ;;
+        review-node) printf '%s' "$id" ;;
+    esac
+}
+
+react_rest() {
+    # $1 = api path, $2 = label. Idempotent: GitHub returns the existing one.
+    local out
+    out=$(gh api "$1" -X POST -f content="$rest" 2>&1) \
+        || die "REST reaction failed on $1: $out"
+    printf '%s' "$out" | jq -r --arg t "$2" '"\($t): \(.content) ✓ added"'
+}
+
+graphql_react() {
+    # $1 = add|remove, $2 = subject node id, $3 = label. Enum inlined from the
+    # validated allowlist (no injection surface); only the id is a variable.
+    local mut out mark
+    if [ "$1" = add ]; then mut=addReaction; mark="✓ added"; else mut=removeReaction; mark="✗ removed"; fi
+    out=$(gh api graphql \
+        -f query="mutation(\$id:ID!){$mut(input:{subjectId:\$id,content:$gql}){reaction{content}}}" \
+        -f id="$2" 2>&1) \
+        || die "GraphQL $mut failed on $2: $out"
+    printf '%s' "$out" | jq -r --arg t "$3" --arg m "$mark" \
+        '"\($t): \((.data.addReaction // .data.removeReaction).reaction.content) \($m)"'
+}
+
+if [ "$mode" = add ]; then
+    case "$kind" in
+        body)               react_rest "repos/$repo/issues/$id/reactions" "body #$id" ;;
+        comment)            react_rest "repos/$repo/issues/comments/$id/reactions" "comment $id" ;;
+        inline)             react_rest "repos/$repo/pulls/comments/$id/reactions" "inline $id" ;;
+        review|review-node)
+            node=$(resolve_node) || die "could not resolve node id for $kind $id"
+            [ -n "$node" ] && [ "$node" != null ] || die "$kind $id has no node_id (wrong PR #$of_pr?)"
+            graphql_react add "$node" "review $id" ;;
+    esac
+else
+    # Removal — one GraphQL path for every surface (removeReaction drops the
+    # viewer's reaction by node id, no reaction-id lookup needed).
+    node=$(resolve_node) || die "could not resolve node id for $kind $id"
+    [ -n "$node" ] && [ "$node" != null ] || die "could not resolve node id for $kind $id (wrong target / PR?)"
+    graphql_react remove "$node" "$kind $id"
+fi
