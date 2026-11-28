@@ -27,6 +27,10 @@ describe("buildPrompt over the shipped template", () => {
     expect(prompt).not.toMatch(/\$\{[A-Z_]+\}/);
   });
 
+  it("keeps the empty-findings safeguard the fallback carries", () => {
+    expect(prompt).toContain("An empty-findings review is still submitted");
+  });
+
   it("carries the mode text for the command", () => {
     expect(prompt).toContain("INCREMENTAL review");
     const full = buildPrompt({ ...job, command: "full-review" }, "/tmp/telstar/w", {
