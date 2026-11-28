@@ -15,7 +15,7 @@ A self-hosted Copilot-review relay: a GitHub Actions ping wakes a Cloudflare-hos
 - Auto-review on `pull_request` `opened` and `reopened` (non-draft only).
 - Review on new pushes (`synchronize`): incremental, covering commits since the last telstar review; full-review fallback.
 - `ready_for_review`: drafts skipped while draft, reviewed when marked ready.
-- Manual re-review via PR comment command (`/telstar review`, `/telstar full review`) — one command per comment.
+- Manual re-review via PR comment command — `<word> review` / `<word> full review` where `<word>` is `/telstar`, `@telstar` or `@telstar-review`; one command per comment.
 - One review in flight per PR: named-DO single-flight; same-head-SHA dedup so nothing double-posts.
 - Ignore: bot-authored PRs, closed/locked PRs.
 - Kill switch to disable auto-feedback per repo (config flag).

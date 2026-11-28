@@ -32,3 +32,5 @@
 - [deploy] `account_id` committed to wrangler.jsonc — it identifies the account, not a credential; the hostname is NOT committed (embeds the account name — flagged by the first live telstar-review on #16)
 - [deploy] GitHub App secrets live only in Worker secrets + `~/.local/state/telstar/`; the PKCS#8 key copy is what `TELSTAR_APP_PRIVATE_KEY` holds. Reusable-workflow callers map `TELSTAR_SHARED_SECRET` → `TELSTAR_SECRET`
 - [deploy] `pr_number` must pass through `fromJSON()` — job outputs are strings and a `type: number` workflow_call input rejects them at queue time with no job and no annotation (found live on #15)
+- [commands] comment-command words default to a SET — `/telstar`, `@telstar`, `@telstar-review` (the App slug, which renders as a real mention, Codex-style) — user ask; `vars.TELSTAR_COMMAND` replaces the whole set with one custom word on both the caller `if:` and the relay's parse
+- [commands] `synchronize` added to caller `pull_request.types` — GOALS declared it in scope and the schema accepts the event; the workflows squad had shipped `opened` + `ready_for_review` only. Each push lands as a new-SHA job under the named-DO single-flight

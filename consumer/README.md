@@ -7,8 +7,9 @@ trigger surface as Copilot review, running on a self-hosted Devin.
 ## What you get
 
 - Auto review request when a non-draft PR is opened or marked ready.
-- Re-review on demand with a PR comment: `/telstar review` or
-  `/telstar full review` (see `docs/commands.md` in the telstar repo).
+- Re-review on demand with a PR comment: `/telstar review`,
+  `@telstar review` or `@telstar-review review` (plus `… full review`;
+  see `docs/commands.md` in the telstar repo).
 
 ## Steps
 

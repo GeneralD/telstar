@@ -65,8 +65,9 @@ comment keeps the human-readable version next to the SHA.
 
 One repo variable, `TELSTAR_COMMAND` (Settings → Secrets and variables →
 Actions → **Variables**), changes the word everywhere — the caller's comment
-filter and the relay's command parse both read it. Default: `/telstar`. See
-`docs/commands.md`.
+filter and the relay's command parse both read it. Setting it replaces the
+default set (`/telstar`, `@telstar`, `@telstar-review`) with one custom
+word. See `docs/commands.md`.
 
 ## Onboard order
 

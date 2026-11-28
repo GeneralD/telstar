@@ -1,6 +1,6 @@
 ---
 name: telstar
-description: How PR reviews work in this repository — the telstar relay triggers on PR open and on PR-comment commands, and posts reviews as telstar[bot]. Use when asked about review automation, the /telstar commands, or why a review did or did not arrive.
+description: How PR reviews work in this repository — the telstar relay triggers on PR open and on PR-comment commands, and posts reviews as telstar-review[bot]. Use when asked about review automation, the /telstar or @telstar commands, or why a review did or did not arrive.
 ---
 
 # telstar in this repo
@@ -8,18 +8,20 @@ description: How PR reviews work in this repository — the telstar relay trigge
 PRs here are reviewed by **telstar** — a self-hosted review relay. A GitHub
 Actions caller (`.github/workflows/telstar.yml`) POSTs each eligible PR event
 to a Cloudflare Worker, which runs a review-specialized Devin and posts the
-result as a `telstar[bot]` GitHub review (type `COMMENT`).
+result as a `telstar-review[bot]` GitHub review (type `COMMENT`).
 
 ## Triggers
 
 - **Auto:** opening a non-draft PR, or marking a draft ready for review.
-- **Manual:** comment on a PR — the comment must *start* with the command:
-  - `/telstar review` — review the current head (incremental since the last
+- **Manual:** comment on a PR — the comment must *start* with the command,
+  using any of the three words `/telstar`, `@telstar`, `@telstar-review`:
+  - `… review` — review the current head (incremental since the last
     telstar review, with full-review fallback)
-  - `/telstar full review` — re-review the whole changeset
+  - `… full review` — re-review the whole changeset
 
-The command word is configurable via the repo variable `TELSTAR_COMMAND`
-(default `/telstar`). One command per comment; bot comments are ignored.
+The command words are configurable via the repo variable `TELSTAR_COMMAND`
+— setting it replaces all three defaults with one custom word. One command
+per comment; bot comments are ignored.
 
 ## When a review does not arrive
 
