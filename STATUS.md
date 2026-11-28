@@ -1,28 +1,30 @@
-# STATUS — telstar (updated 2026-11-28 / tick 0)
+# STATUS — telstar (updated 2026-11-28 / tick 1)
 
 ## One line
 
-Run booted: scouts reconciled, skeleton landing, squads start after the contract epic exists.
+Scaffold on `main` + gate green; issues #1–#9 live; squads launch next; spike #2 (linux devin) runs in-session.
 
 ## Since your last message
 
-- Answers applied: GitHub App identity (telstar[bot]), gate-green auto-merge, scope = deploy + dogfooding.
-- CF billing answered: ~$5/mo flat at realistic volume (Workers Paid dominates; usage is cents).
-- Provisional taken: CF Paid plan assumed; deploy gated on auth (Q1).
+- npm install unblocked: a mass registry republish ~2026-11-26 tripped `min-release-age=2d`; resolved by pinning `vitest@4.1.10` + `overrides.vite@6.4.5` (rollup-based line — every transitive dep's allowed version satisfies its range). Wrangler stays out of package.json until its chain ages past the cutoff.
+- Pre-commit markdownlint: repo config `.markdownlint-cli2.yaml` added; `scripts/arch-graph` emits `markdownlint-disable-file` + no trailing blanks.
+- Issues migrated `.config` → telstar as #1–#9 (GitHub blocks private→public transfer; recreated, originals closed with pointers). New: #7 DO-timeout spike, #8 GH App, #9 deploy cutover.
+- First push to `main` done (`feat: initial telstar scaffold`).
 
 ## Progress
 
-- boring 0/~60 · differentiator 0/3 · bold 0/2 · horizon 0/~9
+- boring 1/~60 · differentiator 0/3 · bold 0/2 · horizon 0/~9
 - edge 0 merged / 0 open · plugin 0/0 · workflows 0/0
 - expansion mix (merged): —
 
 ## Last tick
 
-- (boot) 4 scouts returned: requirements / risk / golden / research. All phases' facts folded into GOALS.md, PRODUCT.md, DECISIONS.md.
+- Gate green locally: tsc + vitest 7/7 + shellcheck + secrets-scan + arch-graph.
+- Epic [#1](https://github.com/GeneralD/telstar/issues/1) + sub-issues #2–#9 filed.
 
 ## Running
 
-- edge: — · plugin: — · workflows: — · idle: all
+- edge: — · plugin: — · workflows: — · in-session: spike #2 prep (colima/docker)
 
 ## Smell these (judgment queue, running on provisionals)
 
@@ -33,13 +35,14 @@ Run booted: scouts reconciled, skeleton landing, squads start after the contract
 
 ## Bold additions in flight
 
-- none yet — gated on core loop green
+- README hero image — mflux local backend (codex imagegen unavailable on this account)
 
-## Recent decisions (3)
+## Recent decisions (4)
 
 - Hono on both runtimes (export-default app on Workers / node-server in container)
 - Native DO `ctx.container` API; named DOs = single-flight dedup
 - App key stays in the DO layer; 1h installation token minted per job → container env
+- vitest/vite pinned to pre-republish versions until the min-release-age window passes
 
 ## Latest screen
 

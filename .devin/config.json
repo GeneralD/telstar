@@ -11,7 +11,11 @@
       "Exec(gh api)", "Exec(gh label)", "Exec(gh repo view)", "Exec(gh auth)",
       "Exec(docker build)", "Exec(docker run)", "Exec(docker ps)", "Exec(docker images)", "Exec(docker history)",
       "Exec(docker inspect)", "Exec(docker logs)", "Exec(docker rm)", "Exec(docker rmi)", "Exec(docker pull)",
-      "Exec(npm view)", "Exec(npm ci)", "Exec(bats)", "Exec(shellcheck)", "Exec(node --version)",
+      "Exec(npm view)", "Exec(npm ci)", "Exec(npm install)", "Exec(npm run)", "Exec(npm test)", "Exec(npx)",
+      "Exec(bats)", "Exec(shellcheck)", "Exec(node)", "Exec(python3)", "Exec(colima start)",
+      "Exec(docker exec)", "Exec(docker stop)", "Exec(docker start)", "Exec(docker compose)",
+      "Exec(wrangler dev)", "Exec(wrangler whoami)", "Exec(wrangler tail)", "Exec(wrangler kv)", "Exec(wrangler d1)",
+      "Exec(scripts/secrets-scan)", "Exec(scripts/arch-graph)",
       "Exec(date)", "Exec(df)", "Exec(uptime)", "Exec(sleep)", "Exec(ls)", "Exec(cat)", "Exec(head)", "Exec(tail)"
     ],
     "deny": [
