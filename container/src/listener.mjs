@@ -31,6 +31,16 @@ const PROMPT_FILE = process.env.TELSTAR_PROMPT_FILE ?? join(HOME, ".config/telst
 
 const EVENTS = new Set(["opened", "reopened", "synchronize", "ready_for_review", "command"]);
 const COMMANDS = new Set(["review", "full-review", "describe"]);
+// Mirror of FREE_MODELS in worker/src/routes/review.schema.ts — keep in sync.
+// Free swe-2-1 variants only; paid -lightning and other models are rejected.
+const MODELS = new Set([
+  "swe-2-1",
+  "swe-2-1-low",
+  "swe-2-1-medium",
+  "swe-2-1-high",
+  "swe-2-1-xhigh",
+  "swe-2-1-max",
+]);
 
 // The last job stays queryable after the stream drops — the DO reconciles
 // through /status. One job at a time; the DO supersedes by destroying us.
@@ -72,6 +82,7 @@ const validateJob = (v) => {
     return "head_sha must be a 7-64 char hex SHA";
   if (!EVENTS.has(v.event)) return "unknown event";
   if (v.command !== undefined && !COMMANDS.has(v.command)) return "unknown command";
+  if (v.model !== undefined && !MODELS.has(v.model)) return "model must be a free swe-2-1 variant";
   if (v.job_id !== undefined && typeof v.job_id !== "string") return "job_id must be a string";
   return null;
 };
@@ -187,7 +198,7 @@ const runJob = async (job, current) => {
     "false",
     "--permission-mode",
     DEVIN_PERMISSION_MODE,
-    ...(DEVIN_MODEL ? ["--model", DEVIN_MODEL] : []),
+    ...((job.model ?? DEVIN_MODEL) ? ["--model", job.model ?? DEVIN_MODEL] : []),
     ...DEVIN_EXTRA_ARGS,
   ];
   const r = await run(argv, { cwd: workdir, timeoutMs: JOB_TIMEOUT_MS });
