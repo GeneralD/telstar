@@ -87,7 +87,7 @@ jobs:
     uses: ./.github/workflows/telstar-review.yml
     with:
       repo: ${{ github.repository }}
-      pr_number: ${{ needs.route.outputs.pr_number }}
+      pr_number: ${{ fromJSON(needs.route.outputs.pr_number) }}
       head_sha: ${{ needs.route.outputs.head_sha }}
     secrets:
       TELSTAR_URL: ${{ secrets.TELSTAR_URL }}
