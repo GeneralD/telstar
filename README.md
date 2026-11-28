@@ -41,7 +41,7 @@ in `docs/onboarding.md`; commands in `docs/commands.md`.
 
 - The webhook path runs no Actions at all — private repos cost no
   Actions minutes, and unsigned/out-of-policy traffic is dropped for free.
-- Comment commands are spend-gated to OWNER/MEMBER/COLLABORATOR.
+- Comment commands are spend-gated to OWNER/MEMBER/COLLABORATOR (webhook path).
 - Draft PRs are skipped until `ready_for_review`.
 
 ## License

@@ -9,11 +9,12 @@ onto the same relay contract and the same per-PR runner.
 
 | Event | Condition | Result |
 |---|---|---|
-| `pull_request` `opened` | non-draft, non-bot author, in author policy | review request |
+| `pull_request` `opened` | non-draft, non-bot author, `OWNER`/`MEMBER`/`COLLABORATOR`, in author policy | review request |
 | `pull_request` `ready_for_review` | same | review request |
 | `pull_request` `synchronize`/`reopened` | same | review request (same-head skips) |
 | `pull_request` (draft `opened`) | — | skipped; nothing fires until ready |
 | PR by a bot | — | skipped |
+| PR by an external contributor | — | webhook path: ignored — an outside fork PR must not start a billed container |
 | PR author outside the owner's policy | — | webhook path: ignored |
 | fork PR (Actions path) | — | no secrets → quiet skip (`::notice::` on the run) |
 

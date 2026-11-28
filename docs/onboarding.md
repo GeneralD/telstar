@@ -52,10 +52,11 @@ is a telstar commit + deploy, never a consumer-side file.
   explicit command is explicit.
 - **Bots:** bot-authored PRs and bot comments are ignored (also keeps
   `telstar-review[bot]`'s own output from re-triggering).
-- **Comment commands are spend-gated:** on the webhook path only comments
-  whose `author_association` is `OWNER`, `MEMBER`, or `COLLABORATOR` fire a
-  review — a signed delivery proves the comment is real, not that the
-  commenter may start a billed container.
+- **PRs and comment commands are spend-gated:** on the webhook path only
+  `pull_request` authors and commenters whose `author_association` is
+  `OWNER`, `MEMBER`, or `COLLABORATOR` fire a review — a signed delivery
+  proves the event is real, not that the account behind it may start a
+  billed container.
 
 ## The Actions caller — optional trigger only
 

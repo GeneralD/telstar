@@ -65,6 +65,7 @@ const pullRequestSchema = z.object({
   pull_request: z.object({
     number: z.number().int().positive(),
     draft: z.boolean(),
+    author_association: z.string().default("NONE"),
     user: z.object({ login: z.string(), type: z.string() }),
     head: z.object({ sha: z.string() }),
   }),
@@ -105,8 +106,25 @@ const onPullRequest = async (c: Ctx, payload: unknown, delivery: string) => {
   const pr = parsed.data.pull_request;
   if (pr.draft) return c.json(ignored("draft"), 200);
   if (pr.user.type === "Bot") return c.json(ignored("bot"), 200);
+  // Same spend gate as commands: on a public repo any passerby can open a
+  // fork PR, and a signed delivery only proves the event is real. The
+  // Actions path never had this hole because forks get no secrets.
+  if (!SPENDERS.has(pr.author_association))
+    return c.json(ignored("author cannot spend"), 200);
   const { name: repoName, owner } = repo.data.repository;
   if (!authorAllowed(owner.login, pr.user.login)) return c.json(ignored("author policy"), 200);
+  // Deliveries can arrive out of order: an old payload's head must not
+  // supersede the job already running for a newer head. Resolve the live
+  // head (one installation-token mint + one GET, behind the gates above)
+  // and drop anything that no longer points at it.
+  const live = await getPr(c.env, owner.login, repoName, pr.number).catch((err) => {
+    if (!(err instanceof GitHubApiError)) throw err;
+    return null;
+  });
+  if (!live) return c.json({ error: "upstream" }, 502);
+  if (live.state !== "open") return c.json(ignored("pr closed"), 200);
+  if (live.head_sha.toLowerCase() !== pr.head.sha.toLowerCase())
+    return c.json(ignored("stale head"), 200);
   return relay(
     await dispatch(
       c,

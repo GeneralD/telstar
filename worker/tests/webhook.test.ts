@@ -57,6 +57,7 @@ const prPayload = (over: Record<string, unknown> = {}) => ({
   pull_request: {
     number: 7,
     draft: false,
+    author_association: "OWNER",
     user: { login: "GeneralD", type: "User" },
     head: { sha: "0123456789abcdef" },
     ...over,
@@ -87,7 +88,7 @@ beforeEach(() => {
       if (url.endsWith("/pulls/7"))
         return new Response(
           JSON.stringify({
-            head: { sha: "feed0000beef" },
+            head: { sha: "0123456789abcdef" },
             user: { login: "GeneralD", type: "User" },
             draft: false,
             state: "open",
@@ -245,6 +246,16 @@ describe("POST /webhook pull_request", () => {
     expect(jobs).toHaveLength(1); // only the `opened` one dispatched
   });
 
+  it("ignores PRs from authors who cannot spend (fork passerby)", async () => {
+    const res = await post(
+      "pull_request",
+      prPayload({ author_association: "NONE", user: { login: "stranger", type: "User" } }),
+    );
+    expect(await res.json()).toMatchObject({ status: "ignored", reason: "author cannot spend" });
+    expect(jobs).toHaveLength(0);
+    expect(vi.mocked(fetch)).not.toHaveBeenCalled();
+  });
+
   it("applies the per-owner author policy", async () => {
     const payload = {
       ...prPayload({ user: { login: "someone-else", type: "User" } }),
@@ -263,6 +274,26 @@ describe("POST /webhook pull_request", () => {
     const res = await post("pull_request", payload);
     expect(res.status).toBe(202);
     expect(jobs[0]?.name).toBe("jozobeer/thing#7");
+  });
+
+  it("drops a delivery whose head the live PR has moved past", async () => {
+    // Out-of-order delivery: the payload's head is older than the live one
+    // the API resolves, so dispatching it would supersede newer work.
+    vi.mocked(fetch).mockImplementation(async (input: RequestInfo | URL) => {
+      if (String(input).endsWith("/pulls/7"))
+        return new Response(
+          JSON.stringify({
+            head: { sha: "aaaaaaaaaaaaaaaa" },
+            user: { login: "GeneralD", type: "User" },
+            draft: false,
+            state: "open",
+          }),
+        );
+      return new Response("unexpected", { status: 500 });
+    });
+    const res = await post("pull_request", prPayload());
+    expect(await res.json()).toMatchObject({ status: "ignored", reason: "stale head" });
+    expect(jobs).toHaveLength(0);
   });
 });
 
@@ -319,7 +350,7 @@ describe("POST /webhook issue_comment", () => {
     const res = await post("issue_comment", commentPayload());
     expect(res.status).toBe(202);
     expect(jobs[0]?.body).toMatchObject({
-      head_sha: "feed0000beef",
+      head_sha: "0123456789abcdef",
       event: "command",
       command: "review",
     });
