@@ -26,6 +26,10 @@ on:
         description: 'Head commit SHA of the pull request.'
         required: true
         type: string
+      model:
+        description: 'Optional devin model override — one of the free swe-2-1 variants (swe-2-1, -low, -medium, -high, -xhigh, -max). Empty keeps the worker default.'
+        required: false
+        type: string
     secrets:
       TELSTAR_URL:
         description: 'Base URL of the deployed telstar Worker, e.g. https://telstar.<account>.workers.dev'
@@ -57,6 +61,7 @@ jobs:
           # Space-separated command words; vars.TELSTAR_COMMAND overrides
           # ALL defaults with one custom word.
           COMMAND_WORDS: ${{ vars.TELSTAR_COMMAND || '/telstar @telstar @telstar-review' }}
+          MODEL: ${{ inputs.model }}
           TELSTAR_URL: ${{ secrets.TELSTAR_URL }}
           TELSTAR_SECRET: ${{ secrets.TELSTAR_SECRET }}
         run: |
@@ -83,9 +88,10 @@ jobs:
             --arg owner "$owner" --arg repo "$name" \
             --argjson pr_number "$PR_NUMBER" \
             --arg head_sha "$HEAD_SHA" \
-            --arg event "$event" --arg command "$command" \
+            --arg event "$event" --arg command "$command" --arg model "$MODEL" \
             '{owner:$owner, repo:$repo, pr_number:$pr_number, head_sha:$head_sha, event:$event}
-             + (if $command == "" then {} else {command:$command} end)')"
+             + (if $command == "" then {} else {command:$command} end)
+             + (if $model == "" then {} else {model:$model} end)')"
 
           # X-Telstar-Signature: sha256=<hmac-sha256 of `${ts}.${rawBody}`> —
           # the contract owned by worker/src/middlewares/verify-signature.ts.

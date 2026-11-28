@@ -69,6 +69,23 @@ filter and the relay's command parse both read it. Setting it replaces the
 default set (`/telstar`, `@telstar`, `@telstar-review`) with one custom
 word. See `docs/commands.md`.
 
+## Picking the review model
+
+A second repo variable, `TELSTAR_MODEL`, overrides the devin model this
+repo's reviews run on. Valid values are the free `swe-2-1` variants —
+`swe-2-1`, `swe-2-1-low`, `swe-2-1-medium` (default), `swe-2-1-high`,
+`swe-2-1-xhigh`, `swe-2-1-max` — anything else, including the paid
+`-lightning` variants, is rejected by the relay schema and the run shows
+the 400 in its Actions log. Unset keeps the worker default; the operator's
+`DEVIN_MODEL` worker var remains the global fallback behind that.
+
+**Immutable pins move with the caller.** The caller template passes
+`model:` unconditionally, so a consumer pinned to `@v1.x.y` or `@<sha>`
+must update to the first release whose `telstar-review.yml` declares the
+`model` input **at the same time** it adopts this caller — otherwise the
+call fails at queue time, variable set or not. The floating `@v1` tag is
+immune; only immutable pins need the coordinated bump.
+
 ## Onboard order
 
 1. `.config` (private) — deliberately first: it exercises the parity edges

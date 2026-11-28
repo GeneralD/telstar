@@ -14,6 +14,9 @@ import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node
 import { createServer } from "node:http";
 import { join } from "node:path";
 
+import { modelArgs } from "./argv.mjs";
+import { loadModels } from "./config.mjs";
+
 const PORT = Number(process.env.PORT ?? 8080);
 const HOME = process.env.HOME ?? "/home/node";
 const WORK_ROOT = process.env.TELSTAR_WORK_ROOT ?? "/tmp/telstar";
@@ -31,6 +34,11 @@ const PROMPT_FILE = process.env.TELSTAR_PROMPT_FILE ?? join(HOME, ".config/telst
 
 const EVENTS = new Set(["opened", "reopened", "synchronize", "ready_for_review", "command"]);
 const COMMANDS = new Set(["review", "full-review", "describe"]);
+// Model allowlist — same shared/telstar.json the Worker enforces; config.mjs
+// falls back to its embedded copy when the file is absent or unparseable.
+const MODELS = loadModels(join(HOME, ".config/telstar/telstar.json"), (m) =>
+  process.stderr.write(`${m}\n`),
+);
 
 // The last job stays queryable after the stream drops — the DO reconciles
 // through /status. One job at a time; the DO supersedes by destroying us.
@@ -72,6 +80,7 @@ const validateJob = (v) => {
     return "head_sha must be a 7-64 char hex SHA";
   if (!EVENTS.has(v.event)) return "unknown event";
   if (v.command !== undefined && !COMMANDS.has(v.command)) return "unknown command";
+  if (v.model !== undefined && !MODELS.has(v.model)) return "model must be a free swe-2-1 variant";
   if (v.job_id !== undefined && typeof v.job_id !== "string") return "job_id must be a string";
   return null;
 };
@@ -187,7 +196,7 @@ const runJob = async (job, current) => {
     "false",
     "--permission-mode",
     DEVIN_PERMISSION_MODE,
-    ...(DEVIN_MODEL ? ["--model", DEVIN_MODEL] : []),
+    ...modelArgs(job, DEVIN_MODEL),
     ...DEVIN_EXTRA_ARGS,
   ];
   const r = await run(argv, { cwd: workdir, timeoutMs: JOB_TIMEOUT_MS });

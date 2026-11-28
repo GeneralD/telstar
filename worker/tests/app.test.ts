@@ -114,4 +114,20 @@ describe("POST /review schema gate", () => {
     );
     expect(res.status).toBe(400);
   });
+
+  it("accepts an allowlisted swe-2-1 model", async () => {
+    const res = await post(
+      JSON.stringify({ ...JSON.parse(VALID), model: "swe-2-1-max" }),
+    );
+    expect(res.status).toBe(202);
+  });
+
+  it("rejects a model outside the free allowlist", async () => {
+    const statuses = await Promise.all(
+      ["swe-2-1-lightning", "gpt-5", "swe-2-1-ultra"].map(async (model) =>
+        (await post(JSON.stringify({ ...JSON.parse(VALID), model }))).status,
+      ),
+    );
+    expect(statuses).toEqual([400, 400, 400]);
+  });
 });

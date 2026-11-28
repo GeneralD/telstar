@@ -24,6 +24,11 @@ The command words are configurable via the repo variable `TELSTAR_COMMAND`
 — setting it replaces all three defaults with one custom word. One command
 per comment; bot comments are ignored.
 
+The review model is configurable via `TELSTAR_MODEL` — a free `swe-2-1`
+variant (`swe-2-1`, `-low`, `-medium`, `-high`, `-xhigh`, `-max`); unset
+keeps the worker default, and anything else fails the run with a 400 in
+the Actions log.
+
 ## When a review does not arrive
 
 Check, in order:

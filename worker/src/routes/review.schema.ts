@@ -1,9 +1,18 @@
 import { z } from "zod";
 
+import telstarConfig from "../../../shared/telstar.json";
+
 // The ONE relay contract — the reusable workflow's POST body. The container
 // job payload derives from it; both sides follow this schema (PRODUCT.md).
 // owner/repo/head_sha feed the DO name, gh CLI args, and git refs, so their
 // shapes are bounded to what GitHub actually allows.
+// Model allowlist lives in shared/telstar.json — config, not logic
+// (PRODUCT.md: free is an account fact, treat it as config). The container
+// reads the same file copied into ~/.config/telstar/, so both gates stay in
+// sync by construction. Values outside it are rejected so a caller can't
+// silently spend on paid models or pick something the plugin env lacks.
+export const FREE_MODELS = telstarConfig.models as [string, ...string[]];
+
 export const reviewRequestSchema = z.object({
   owner: z.string().regex(/^[A-Za-z0-9-]{1,39}$/),
   repo: z.string().regex(/^[A-Za-z0-9._-]{1,100}$/),
@@ -11,6 +20,7 @@ export const reviewRequestSchema = z.object({
   head_sha: z.string().regex(/^[0-9a-f]{7,64}$/i),
   event: z.enum(["opened", "reopened", "synchronize", "ready_for_review", "command"]),
   command: z.enum(["review", "full-review", "describe"]).optional(),
+  model: z.enum(FREE_MODELS).optional(),
 });
 
 export type ReviewRequest = z.infer<typeof reviewRequestSchema>;

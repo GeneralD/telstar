@@ -43,6 +43,13 @@ so one variable changes the grammar consistently. The two sub-commands
 The default deliberately avoids `/devin review`, which belongs to the
 official Devin GitHub App.
 
+## Picking the review model
+
+The sibling variable `TELSTAR_MODEL` selects the devin model per repo —
+one of the free `swe-2-1` variants; anything else gets a `400` from the
+relay and the run fails visibly in Actions. Details:
+`docs/onboarding.md` § "Picking the review model".
+
 ## What a command becomes
 
 The reusable workflow derives `event` and `command` from the trigger context
