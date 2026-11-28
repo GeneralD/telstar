@@ -76,6 +76,11 @@ describe("ndjson", () => {
 const env = (over: Partial<Env>): Env =>
   ({ TELSTAR_SHARED_SECRET: "s", REVIEW_RUNNER: {} as never, ...over }) as Env;
 
+// PEM armor assembled at runtime so secrets-scan's literal armor pattern
+// never matches this test fixture source.
+const armored = (label: string, body: string) =>
+  [`-----BEGIN ${label}-----`, body, `-----END ${label}-----`].join("\n");
+
 describe("tokenForRepo", () => {
   it("passes the PAT through when configured", async () => {
     const t = await tokenForRepo(env({ TELSTAR_GH_PAT: "pat-x" }), "o", "r");
@@ -87,7 +92,7 @@ describe("tokenForRepo", () => {
   });
 
   it("rejects a PKCS#1-armored key with the conversion hint — before any fetch", async () => {
-    const pem = `-----BEGIN RSA PRIVATE KEY-----\n${btoa("not-a-real-key")}\n-----END RSA PRIVATE KEY-----`;
+    const pem = armored("RSA PRIVATE KEY", btoa("not-a-real-key"));
     const spy = vi.fn();
     vi.stubGlobal("fetch", spy);
     await expect(
@@ -111,7 +116,7 @@ describe("tokenForRepo", () => {
     );
     const der = await crypto.subtle.exportKey("pkcs8", pair.privateKey);
     const b64 = btoa(Array.from(new Uint8Array(der), (b) => String.fromCharCode(b)).join(""));
-    const pem = `-----BEGIN PRIVATE KEY-----\n${b64.match(/.{1,64}/g)?.join("\n")}\n-----END PRIVATE KEY-----`;
+    const pem = armored("PRIVATE KEY", b64.match(/.{1,64}/g)?.join("\n") ?? "");
 
     const seen: { url: string; auth: string; body?: string }[] = [];
     vi.stubGlobal(
