@@ -24,8 +24,12 @@ graph LR
 - `worker/src/durable-object.ts`
 - `worker/src/env.ts`
 - `worker/src/index.ts`
+- `worker/src/lib/bytes.ts`
 - `worker/src/lib/create-app.ts`
+- `worker/src/lib/github-app.ts`
+- `worker/src/lib/ndjson.ts`
 - `worker/src/middlewares/verify-signature.ts`
+- `worker/src/review-runner.ts`
 - `worker/src/routes/review.index.ts`
 - `worker/src/routes/review.schema.ts`
 

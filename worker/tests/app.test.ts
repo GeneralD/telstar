@@ -19,9 +19,18 @@ const sign = async (body: string, timestamp: number) => {
   return `sha256=${[...new Uint8Array(mac)].map((b) => b.toString(16).padStart(2, "0")).join("")}`;
 };
 
+let lastRunnerName: string | null = null;
 const fakeRunner = {
-  idFromName: (name: string) => name,
-  get: () => ({ fetch: async () => new Response("stub", { status: 501 }) }),
+  getByName: (name: string) => {
+    lastRunnerName = name;
+    return {
+      fetch: async () =>
+        new Response(JSON.stringify({ status: "started", job_id: "j1" }), {
+          status: 202,
+          headers: { "content-type": "application/json" },
+        }),
+    };
+  },
 } as unknown as DurableObjectNamespace;
 
 const env = { TELSTAR_SHARED_SECRET: TEST_SECRET, REVIEW_RUNNER: fakeRunner };
@@ -85,10 +94,11 @@ describe("POST /review signature gate", () => {
     expect(res.status).toBe(401);
   });
 
-  it("accepts a correctly signed request", async () => {
+  it("accepts a correctly signed request and relays the runner answer", async () => {
     const res = await post(VALID);
     expect(res.status).toBe(202);
-    expect(await res.json()).toMatchObject({ accepted: true });
+    expect(await res.json()).toMatchObject({ status: "started" });
+    expect(lastRunnerName).toBe("GeneralD/telstar#1");
   });
 });
 

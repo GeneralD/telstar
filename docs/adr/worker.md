@@ -21,3 +21,20 @@ zod-openapi/Drizzle/Scalar/pino payload. Three middlewares:
   DO pattern: `honojs/examples/durable-objects/src/index.ts` + `durable-objects/wrangler.toml`
 - Skip: zod-openapi + Scalar docs, Drizzle/D1 + better-auth + payments,
   controllers/services/models layering, rate limiting beyond dedup.
+
+## Decisions (implemented)
+
+- HMAC edge auth: `X-Telstar-Timestamp` + `X-Telstar-Signature: sha256=<hex>`
+  over `${timestamp}.${rawBody}` keyed by `TELSTAR_SHARED_SECRET`; 300s skew
+  window; local constant-time `bytesEqual` compare (no `timingSafeEqual` in
+  WebCrypto typings).
+- Per-PR Durable Object named `{owner}/{repo}#{pr}`: same-SHA retry →
+  `duplicate`; new SHA → `supersede` (old job failed, container destroyed).
+- Inactivity design (#7): listener NDJSON heartbeats renew
+  `setInactivityTimeout` (15m floor) while the DO is alive; a 60s storage
+  alarm re-wakes an evicted DO which reconciles via GET /status; staleness
+  cutoff 10m; hard ceiling 50m — under the 1h installation-token lifetime
+  (2m post-done warm window, 45m token-reuse window).
+- GitHub App `telstar-review` (bot login `telstar-review[bot]`): the key is
+  PKCS#8-only — GitHub's PKCS#1 `BEGIN RSA PRIVATE KEY` is rejected with the
+  conversion hint `openssl pkcs8 -topk8 -nocrypt -in key.pem -out key.pkcs8.pem`.
