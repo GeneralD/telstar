@@ -49,7 +49,6 @@ graph LR
 - `plugin/rootfs/home/node/.config/devin/agents/pr-reviewer.md`
 - `plugin/rootfs/home/node/.config/devin/config.json`
 - `plugin/rootfs/home/node/.config/devin/hooks/deny-guard.sh`
-- `plugin/rootfs/home/node/.config/devin/prompts/review.md`
 - `plugin/rootfs/home/node/.config/devin/rules/dart-conventions.md`
 - `plugin/rootfs/home/node/.config/devin/rules/doc-invariant-sync.md`
 - `plugin/rootfs/home/node/.config/devin/rules/external-input.md`
@@ -71,6 +70,7 @@ graph LR
 - `plugin/rootfs/home/node/.config/devin/skills/peer-review/SKILL.md`
 - `plugin/rootfs/home/node/.config/gh/bin/gh-reaction`
 - `plugin/rootfs/home/node/.config/gh/config.yml`
+- `plugin/rootfs/home/node/.config/telstar/review-prompt.md`
 
 ### `scripts`
 
