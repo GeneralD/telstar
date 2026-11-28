@@ -172,7 +172,12 @@ export const postWebhook = (c: Ctx): Response | Promise<Response> => {
   // bytes over via context vars.
   const raw = c.get("webhookRawBody");
   if (!raw) return c.json({ error: "internal" }, 500);
-  const payload: unknown = JSON.parse(new TextDecoder().decode(raw));
+  let payload: unknown;
+  try {
+    payload = JSON.parse(new TextDecoder().decode(raw));
+  } catch {
+    return c.json(ignored("malformed json"), 200);
+  }
   if (event === "pull_request") return onPullRequest(c, payload, delivery);
   if (event === "issue_comment") return onIssueComment(c, payload, delivery);
   // ping, installation*, everything else the App may subscribe to later.

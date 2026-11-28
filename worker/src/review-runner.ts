@@ -160,11 +160,12 @@ export class ReviewRunnerCore {
       if (!parsed.success) return json({ status: "rejected", issues: parsed.error.issues }, 400);
       const req = parsed.data;
 
-      // Webhook delivery dedup: GitHub retries a delivery until 2xx, so the
-      // same GUID can re-arrive. The check runs up front, but the GUID is
-      // only RECORDED once the job is actually accepted — a failed first
-      // attempt must not swallow the recovery redelivery (GitHub preserves
-      // the GUID on redeliver). A bounded ring per PR is enough.
+      // Webhook delivery dedup: GitHub does not auto-redeliver, but manual
+      // and API redeliveries preserve the X-GitHub-Delivery GUID, so the
+      // same delivery can re-arrive. The check runs up front, but the GUID
+      // is only RECORDED once the job is actually accepted — a failed first
+      // attempt must not swallow the recovery redelivery. A bounded ring
+      // per PR is enough.
       const DELIVERY_RING = 32;
       const seen = (await this.ctx.storage.get<string[]>("deliveries")) ?? [];
       if (req.delivery && seen.includes(req.delivery))

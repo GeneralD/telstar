@@ -140,11 +140,15 @@ describe("POST /webhook signature gate", () => {
   });
 
   it("stops reading a chunked body past the byte cap", async () => {
+    // Pull-based stream: the reader asks for each 64 KiB chunk. If the cap
+    // aborts mid-read, pulls stop near 2 MiB — a whole-body read would pull
+    // every chunk (unbounded here, so cap the generator at 64 chunks).
+    let pulls = 0;
     const stream = new ReadableStream<Uint8Array>({
-      start(ctl) {
-        const chunk = new TextEncoder().encode("x".repeat(1024 * 1024));
-        for (let i = 0; i < 4; i++) ctl.enqueue(chunk);
-        ctl.close();
+      pull(ctl) {
+        pulls += 1;
+        if (pulls > 64) return ctl.close();
+        ctl.enqueue(new Uint8Array(64 * 1024));
       },
     });
     const res = await app.fetch(
@@ -158,6 +162,7 @@ describe("POST /webhook signature gate", () => {
       env,
     );
     expect(res.status).toBe(413);
+    expect(pulls).toBeLessThanOrEqual(40); // ~2.5 MiB of pulls, not all 4 MiB
   });
 
   it("fails closed when the secret is undeployed", async () => {
@@ -171,6 +176,25 @@ describe("POST /webhook signature gate", () => {
       { ...env, TELSTAR_WEBHOOK_SECRET: undefined },
     );
     expect(res.status).toBe(503);
+  });
+
+  it("answers malformed signed JSON with the ignored contract", async () => {
+    const body = "{not json";
+    const res = await app.fetch(
+      new Request("https://telstar.test/webhook", {
+        method: "POST",
+        headers: {
+          "X-Hub-Signature-256": await sign(body),
+          "X-GitHub-Event": "pull_request",
+          "X-GitHub-Delivery": "g-bad",
+        },
+        body,
+      }),
+      env,
+    );
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({ status: "ignored" });
+    expect(jobs).toHaveLength(0);
   });
 
   it("ignores events outside the subscribed set", async () => {
