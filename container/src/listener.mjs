@@ -10,12 +10,13 @@
 //
 // Secrets arrive only via ctx.container.start({env}) — never in the job body.
 import { spawn } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { join } from "node:path";
 
 import { modelArgs } from "./argv.mjs";
 import { loadModels } from "./config.mjs";
+import { buildPrompt } from "./prompt.mjs";
 
 const PORT = Number(process.env.PORT ?? 8080);
 const HOME = process.env.HOME ?? "/home/node";
@@ -119,42 +120,6 @@ const must = async (argv, cwd, label) => {
   return r.out.trim();
 };
 
-const MODE_TEXT = {
-  review: `INCREMENTAL review — cover commits since the last review by ${BOT_LOGIN} on this PR (gh pr view --json reviews); fall back to a full review if there is none.`,
-  "full-review": "FULL review — examine the entire diff.",
-  describe:
-    "Post ONE pull-request comment (not a review) containing a suggested PR title and a walkthrough summary of the changeset; print COMMENT_URL=<url> when done and skip every review step below.",
-};
-
-const buildPrompt = (job, workdir) => {
-  const mode = MODE_TEXT[job.command ?? "review"] ?? MODE_TEXT.review;
-  const template = existsSync(PROMPT_FILE) ? readFileSync(PROMPT_FILE, "utf8") : null;
-  const vars = {
-    owner: job.owner,
-    repo: job.repo,
-    pr_number: String(job.pr_number),
-    head_sha: job.head_sha,
-    event: job.event,
-    command: job.command ?? "review",
-    mode,
-    workdir,
-    bot_login: BOT_LOGIN,
-  };
-  if (template) return template.replace(/\{([a-z_]+)\}/g, (m, k) => vars[k] ?? m);
-  return `You are telstar, an automated PR review agent inside a container.
-
-Review ${job.owner}/${job.repo} pull request #${job.pr_number} at ${job.head_sha} (event: ${job.event}, command: ${vars.command}).
-
-Rules:
-- The checkout at ${workdir} is already at ${job.head_sha} — confirm with: git rev-parse HEAD
-- Read the diff with: gh pr diff ${job.pr_number} --repo ${job.owner}/${job.repo}
-- ${mode}
-${job.event === "command" ? "" : `- If a review by ${BOT_LOGIN} already exists for head SHA ${job.head_sha} (gh pr view --json reviews), do not post again — dedup is enforced at the GitHub side. (Explicit /telstar commands always run.)\n`}- Post exactly one COMMENT review via the GitHub Reviews API (gh api repos/${job.owner}/${job.repo}/pulls/${job.pr_number}/reviews -f event=COMMENT ...): a walkthrough summary body plus inline comments on valid diff lines where warranted. Put a severity label (High/Medium/Low) on every inline comment and use suggestion blocks when the fix is concrete. An empty-findings review is still submitted — silence reads as failure.
-- Do not APPROVE or REQUEST_CHANGES. Do not push commits. Do not edit the PR itself.
-- When done, print the review URL on one line as REVIEW_URL=<url>.
-`;
-};
-
 // Checkout pins to the PR head: pull/N/head resolves fork heads too, and the
 // rev-parse guard proves the worktree IS head_sha — no confused-deputy.
 const checkout = async (job, workdir) => {
@@ -186,7 +151,7 @@ const runJob = async (job, current) => {
   rmSync(workdir, { recursive: true, force: true });
   await checkout(job, workdir);
   const promptPath = join(WORK_ROOT, `prompt-${sanitize(job.job_id)}.md`);
-  const prompt = buildPrompt(job, workdir);
+  const prompt = buildPrompt(job, workdir, { promptFile: PROMPT_FILE, botLogin: BOT_LOGIN });
   writeFileSync(promptPath, prompt, { mode: 0o600 }); // kept for post-mortem
   const argv = [
     DEVIN_BIN,

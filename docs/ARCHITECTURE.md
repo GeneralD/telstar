@@ -38,6 +38,7 @@ graph LR
 - `container/src/argv.mjs`
 - `container/src/config.mjs`
 - `container/src/listener.mjs`
+- `container/src/prompt.mjs`
 
 ### `shared`
 
