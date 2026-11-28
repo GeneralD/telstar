@@ -6,6 +6,9 @@ import { z } from "zod";
 // /health stays useful on a partially configured deploy.
 export const envSchema = z.object({
   TELSTAR_SHARED_SECRET: z.string().min(1),
+  // GitHub App webhook secret — optional until the App's webhook is pointed at
+  // /webhook; the route fails closed (503) when unset, never processes.
+  TELSTAR_WEBHOOK_SECRET: z.string().min(1).optional(),
   REVIEW_RUNNER: z.custom<DurableObjectNamespace>(
     (v) => typeof v === "object" && v !== null && "getByName" in v,
   ),

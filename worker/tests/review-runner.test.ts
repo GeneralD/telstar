@@ -245,6 +245,42 @@ describe("ReviewRunnerCore /job", () => {
     expect(commentBodies().some((b) => b.includes("exited mid-review"))).toBe(false);
     expect(commentBodies().some((b) => b.includes("superseded"))).toBe(true);
   });
+
+  it("drops a repeated webhook delivery GUID before any work", async () => {
+    const c = makeContainer();
+    const { ctx, pending } = makeCtx(c);
+    const runner = new ReviewRunnerCore(ctx, makeEnv());
+    await runner.fetch(postJob({ ...JOB, delivery: "guid-1" }));
+    const dup = await runner.fetch(postJob({ ...JOB, delivery: "guid-1" }));
+    expect(await dup.json()).toMatchObject({ status: "duplicate-delivery" });
+    await pending.at(-1);
+    expect(c.jobRequests).toHaveLength(1);
+  });
+
+  it("skips an automatic re-trigger once a head was reviewed", async () => {
+    const c = makeContainer();
+    const { ctx, pending } = makeCtx(c);
+    const runner = new ReviewRunnerCore(ctx, makeEnv());
+    await runner.fetch(postJob());
+    await pending.at(-1);
+    const res = await runner.fetch(postJob({ ...JOB, delivery: "guid-2" }));
+    expect(await res.json()).toMatchObject({ status: "already-reviewed" });
+    expect(c.jobRequests).toHaveLength(1);
+  });
+
+  it("lets an explicit command re-review a finished head", async () => {
+    const c = makeContainer();
+    const { ctx, pending } = makeCtx(c);
+    const runner = new ReviewRunnerCore(ctx, makeEnv());
+    await runner.fetch(postJob());
+    await pending.at(-1);
+    const res = await runner.fetch(
+      postJob({ ...JOB, event: "command", command: "full-review", delivery: "guid-3" }),
+    );
+    expect(res.status).toBe(202);
+    await pending.at(-1);
+    expect(c.jobRequests).toHaveLength(2);
+  });
 });
 
 describe("ReviewRunnerCore warm reuse", () => {
@@ -274,7 +310,9 @@ describe("ReviewRunnerCore warm reuse", () => {
   it("reuses the container when the token outlives the ceiling plus margin", async () => {
     const expiresAt = Date.now() + 60 * 60_000;
     const box = await seedFinished({ tokenExpiresAt: expiresAt });
-    const res = await new ReviewRunnerCore(box.ctx, makeEnv()).fetch(postJob());
+    const res = await new ReviewRunnerCore(box.ctx, makeEnv()).fetch(
+      postJob({ ...JOB, head_sha: "aaaaaaaaaaaaaaaa" }),
+    );
     expect(res.status).toBe(202);
     expect(await res.json()).toMatchObject({ status: "started", reused: true });
     expect(box.container.starts).toHaveLength(0); // no cold start, no new mint
@@ -284,7 +322,9 @@ describe("ReviewRunnerCore warm reuse", () => {
 
   it("cold-starts when the token dies inside the job ceiling", async () => {
     const box = await seedFinished({ tokenExpiresAt: Date.now() + 30 * 60_000 });
-    const res = await new ReviewRunnerCore(box.ctx, makeEnv()).fetch(postJob());
+    const res = await new ReviewRunnerCore(box.ctx, makeEnv()).fetch(
+      postJob({ ...JOB, head_sha: "bbbbbbbbbbbbbbbb" }),
+    );
     expect(res.status).toBe(202);
     expect(await res.json()).toMatchObject({ status: "started", reused: false });
     expect(box.container.starts).toHaveLength(1);

@@ -87,6 +87,42 @@ export const tokenForRepo = async (
   return null;
 };
 
+export type PullInfo = {
+  head_sha: string;
+  author: string;
+  author_type: string;
+  draft: boolean;
+  state: string;
+};
+
+// PR facts the webhook path needs but comment payloads don't carry — head
+// SHA (dispatch key) plus author/draft for the same gates the Actions
+// caller applies. Installation token is mintable by construction: unsigned
+// payloads never reach this call and signed ones only arrive for repos
+// where the App is installed.
+export const getPr = async (
+  env: Env,
+  owner: string,
+  repo: string,
+  prNumber: number,
+): Promise<PullInfo | null> => {
+  const minted = await tokenForRepo(env, owner, repo);
+  if (!minted) return null;
+  const pr = (await api(minted.token, "GET", `/repos/${owner}/${repo}/pulls/${prNumber}`)) as {
+    head: { sha: string };
+    user: { login: string; type: string };
+    draft: boolean;
+    state: string;
+  };
+  return {
+    head_sha: pr.head.sha,
+    author: pr.user.login,
+    author_type: pr.user.type,
+    draft: pr.draft,
+    state: pr.state,
+  };
+};
+
 // Best-effort PR status comment — every terminal job state must surface
 // somewhere (GOALS). Never throws; failure is logged and reported false.
 export const postPrComment = async (

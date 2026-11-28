@@ -1,93 +1,73 @@
 # Onboarding a repo to telstar
 
-A reviewed ("consumer") repo needs three things: two Actions secrets and one
-caller workflow. The caller's only network job is a single signed POST to the
-relay — the review itself runs on the Cloudflare side.
+Onboarding is one action: **install the `telstar-review` GitHub App on the
+repo** (or on the whole owner — "All repositories" covers every current and
+future repo). The App's webhook delivers `pull_request` and `issue_comment`
+deliveries straight to the Worker's `/webhook`; nothing — no workflow file,
+no secrets — lands in the consumer repo.
 
-## Prerequisites
+## Prerequisites (operator-side, one-time)
 
-- A deployed telstar Worker URL (`https://<worker>.<account>.workers.dev`)
-  and its shared secret — the same value deployed as the Worker's
-  `TELSTAR_SHARED_SECRET`.
-- `GeneralD/telstar` readable at tag `v1` (public repo — nothing to do).
+- A deployed telstar Worker (`https://<worker>.<account>.workers.dev`) with
+  the App secrets (`TELSTAR_APP_ID`, `TELSTAR_APP_PRIVATE_KEY`) and
+  `TELSTAR_WEBHOOK_SECRET`.
+- The App's own settings: webhook URL `…/webhook`, the same webhook secret,
+  subscriptions `pull_request` + `issue_comment`.
 
-## Steps
+## Steps (per repo or owner)
 
-1. Copy `consumer/` contents to the repo root. That adds:
+1. Install the App — personal account: **Settings → Integrations →
+   Applications → telstar-review → Configure**, or the App's public install
+   page. "All repositories" is the no-maintenance choice.
+   An org needs an **org owner** to approve the install — members can only
+   request it.
+2. Open a PR — a `telstar-review[bot]` `COMMENT` review follows (allow for
+   container cold start). Nothing else to configure.
 
-   | Path | Purpose |
-   |---|---|
-   | `.github/workflows/telstar.yml` | The caller — `pull_request` + `issue_comment` → `uses: …/telstar-review.yml@v1` |
-   | `.devin/skills/telstar/SKILL.md` | Tells agents in the repo how the review flow and commands work |
+## Repo policy lives worker-side
 
-   Any path works as long as the workflow lands at
-   `.github/workflows/<name>.yml` — the `uses:` ref inside stays
-   `GeneralD/telstar/.github/workflows/telstar-review.yml@v1` regardless of
-   the caller's filename.
+`shared/telstar.json` carries an `owners` map, keyed by repo-owner login:
 
-2. Set two Actions secrets (**Settings → Secrets and variables → Actions**):
+```jsonc
+"owners": { "jozobeer": { "authors": ["GeneralD"] } }
+```
 
-   | Secret | Value |
-   |---|---|
-   | `TELSTAR_URL` | Worker base URL — no trailing slash needed, the workflow tolerates one |
-   | `TELSTAR_SHARED_SECRET` | The shared HMAC secret. The caller maps it to the reusable workflow's `TELSTAR_SECRET` input — the names differ because the secret is shared by more than this workflow |
-
-3. Open a PR. The `route` job reports `configured=true` and a
-   `telstar-review[bot]` `COMMENT` review follows (allow for container cold start).
-
-## The `@v1` pin
-
-Callers pin the reusable workflow by **major tag**: `@v1`. The tag floats —
-each `v1.x.y` release moves `v1` to that release's commit, so consumers get
-fixes without touching their caller. Tag moves are made by the **release
-flow only**; feature work never creates or pushes the tag. Consumers wanting
-an immutable pin may instead use `@v1.x.y` or `@<full-sha> # v1.x.y` — a
-comment keeps the human-readable version next to the SHA.
+An unlisted owner reviews every PR author; a listed owner reviews only PRs
+authored by the named logins — the org case where the App is installed
+org-wide but only one member's PRs should trigger reviews. Changing the map
+is a telstar commit + deploy, never a consumer-side file.
 
 ## Behavior worth knowing before it surprises you
 
-- **No secrets → quiet no-op.** Fork PRs get no Actions secrets, and a repo
-  that skipped step 2 has none. The `route` job logs a `::notice::` and the
-  review job is skipped — never a red check. This is the fail-closed path:
-  no secret, no POST.
-- **Private repo, empty Actions balance → never runs.** GitHub blocks the
-  workflow before it starts — identical to Copilot review's gate, accepted
-  parity. Public repos ride free.
-- **Drafts:** `opened` on a draft fires nothing; `ready_for_review` does.
-  Comment commands on a draft PR do fire — an explicit command is explicit.
+- **No App install → no webhook → nothing happens.** The webhook path is
+  fail-quiet by construction: GitHub only delivers to installed repos.
+- **Unsigned or out-of-policy traffic costs nothing.** `/webhook` verifies
+  `X-Hub-Signature-256` before parsing; dropped events answer
+  `200 {status:"ignored"}` so GitHub does not retry them.
+- **Duplicate deliveries and same-head re-triggers are deduped** in the
+  per-PR runner (`duplicate-delivery`, `already-reviewed`) — a GitHub retry
+  or a `synchronize` on an unchanged head never starts a second container.
+- **Drafts:** `opened`/`synchronize` on a draft fire nothing;
+  `ready_for_review` does. Comment commands on a draft PR do fire — an
+  explicit command is explicit.
 - **Bots:** bot-authored PRs and bot comments are ignored (also keeps
-  `telstar-review[bot]`'s own review output from re-triggering).
-- **`issue_comment` needs `pull-requests: read`** on the `route` job — the
-  comment payload carries no head SHA, so one `gh api` call resolves it.
-  Everything stays seconds of runner time.
+  `telstar-review[bot]`'s own output from re-triggering).
 
-## Configuring the command word
+## The Actions caller — optional trigger only
 
-One repo variable, `TELSTAR_COMMAND` (Settings → Secrets and variables →
-Actions → **Variables**), changes the word everywhere — the caller's comment
-filter and the relay's command parse both read it. Setting it replaces the
-default set (`/telstar`, `@telstar`, `@telstar-review`) with one custom
-word. See `docs/commands.md`.
+The `consumer/` workflow (caller + `TELSTAR_URL`/`TELSTAR_SHARED_SECRET`
+secrets) still works and is the only path that offers per-repo
+**repo-variable** overrides today: `TELSTAR_MODEL` and `TELSTAR_COMMAND`
+are read by the Actions run, which webhooks bypass. Add the caller only
+when a repo needs those variables — the review itself is identical.
 
-## Picking the review model
-
-A second repo variable, `TELSTAR_MODEL`, overrides the devin model this
-repo's reviews run on. Valid values are the free `swe-2-1` variants —
-`swe-2-1`, `swe-2-1-low`, `swe-2-1-medium` (default), `swe-2-1-high`,
-`swe-2-1-xhigh`, `swe-2-1-max` — anything else, including the paid
-`-lightning` variants, is rejected by the relay schema and the run shows
-the 400 in its Actions log. Unset keeps the worker default; the operator's
-`DEVIN_MODEL` worker var remains the global fallback behind that.
-
-**Immutable pins move with the caller.** The caller template passes
-`model:` unconditionally, so a consumer pinned to `@v1.x.y` or `@<sha>`
-must update to the first release whose `telstar-review.yml` declares the
-`model` input **at the same time** it adopts this caller — otherwise the
-call fails at queue time, variable set or not. The floating `@v1` tag is
-immune; only immutable pins need the coordinated bump.
+Consumers pinning the reusable workflow should follow the `telstar-review.yml`
+tag rules: `@v1` floats with releases; immutable `@v1.x.y`/`@<sha>` pins must
+bump in step with the caller (an undeclared `workflow_call` input fails at
+queue time).
 
 ## Onboard order
 
-1. `.config` (private) — deliberately first: it exercises the parity edges
-   (private-repo minutes, fork behavior).
+1. `.config` (private) — deliberately first: it exercises the private-repo
+   edge (App install + private clone, no Actions minutes involved).
 2. `sl` — the second repo the local patrol covers.

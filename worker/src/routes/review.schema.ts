@@ -21,6 +21,9 @@ export const reviewRequestSchema = z.object({
   event: z.enum(["opened", "reopened", "synchronize", "ready_for_review", "command"]),
   command: z.enum(["review", "full-review", "describe"]).optional(),
   model: z.enum(FREE_MODELS).optional(),
+  // Webhook dedup key — X-GitHub-Delivery GUID. Optional so the Actions
+  // caller needs no change; the DO only dedups when present.
+  delivery: z.string().min(1).max(80).optional(),
 });
 
 export type ReviewRequest = z.infer<typeof reviewRequestSchema>;

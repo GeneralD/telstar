@@ -160,7 +160,27 @@ export class ReviewRunnerCore {
       if (!parsed.success) return json({ status: "rejected", issues: parsed.error.issues }, 400);
       const req = parsed.data;
 
+      // Webhook delivery dedup: GitHub retries a delivery until 2xx, so the
+      // same GUID can re-arrive. A bounded ring per PR is enough — anything
+      // older is also past every other dedup horizon.
+      const DELIVERY_RING = 32;
+      if (req.delivery) {
+        const seen = (await this.ctx.storage.get<string[]>("deliveries")) ?? [];
+        if (seen.includes(req.delivery)) return json({ status: "duplicate-delivery" }, 200);
+        await this.ctx.storage.put("deliveries", [...seen, req.delivery].slice(-DELIVERY_RING));
+      }
+
       const current = await this.ctx.storage.get<JobRecord>("job");
+      // Same-head skip: a successful review of this head already exists, so
+      // an automatic re-trigger burns no container. Explicit commands bypass
+      // it — the user asked again on purpose.
+      if (
+        current?.state === "done" &&
+        current.req.head_sha === req.head_sha &&
+        current.exitCode === 0 &&
+        req.event !== "command"
+      )
+        return json({ status: "already-reviewed" }, 200);
       if (current?.state === "running") {
         // Q4: same SHA in flight → duplicate, note it; new SHA → supersede.
         if (current.req.head_sha === req.head_sha) {

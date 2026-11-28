@@ -1,17 +1,21 @@
 # telstar command surface
 
-Two surfaces: automatic PR events and PR-comment commands. Both funnel into
-the same reusable workflow and one `POST /review` to the relay.
+Two surfaces — automatic PR events and PR-comment commands — arriving over
+two transports: the GitHub App's **webhook** stream (`POST /webhook`, the
+primary path) and the optional Actions caller (`POST /review`). Both map
+onto the same relay contract and the same per-PR runner.
 
 ## Automatic triggers
 
 | Event | Condition | Result |
 |---|---|---|
-| `pull_request` `opened` | non-draft, non-bot author | review request |
-| `pull_request` `ready_for_review` | non-bot author | review request |
+| `pull_request` `opened` | non-draft, non-bot author, in author policy | review request |
+| `pull_request` `ready_for_review` | same | review request |
+| `pull_request` `synchronize`/`reopened` | same | review request (same-head skips) |
 | `pull_request` (draft `opened`) | — | skipped; nothing fires until ready |
 | PR by a bot | — | skipped |
-| fork PR | — | no secrets → quiet skip (`::notice::` on the run) |
+| PR author outside the owner's policy | — | webhook path: ignored |
+| fork PR (Actions path) | — | no secrets → quiet skip (`::notice::` on the run) |
 
 ## Comment commands
 
