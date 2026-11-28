@@ -1,0 +1,41 @@
+#!/usr/bin/env bash
+# scripts/gate — the ONE build/test entry. Every worker runs this and only
+# this (PRODUCT.md). Slot locks under <main checkout>/.hackathon cap
+# concurrency at 4; lockf(1) because macOS has no flock(1).
+set -euo pipefail
+
+if [[ "${1:-}" == "--run" ]]; then
+  npm run typecheck
+  npm test
+  if command -v shellcheck >/dev/null 2>&1; then
+    mapfile -t shfiles < <(find scripts container plugin -name '*.sh' 2>/dev/null)
+    shfiles+=(scripts/gate scripts/arch-graph scripts/secrets-scan)
+    ((${#shfiles[@]})) && shellcheck "${shfiles[@]}"
+  fi
+  if command -v bats >/dev/null 2>&1 && compgen -G 'plugin/tests/*.bats' >/dev/null; then
+    bats plugin/tests/
+  fi
+  scripts/secrets-scan
+  scripts/arch-graph --check
+  exit
+fi
+
+main="$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")"
+lockdir="$main/.hackathon"
+mkdir -p "$lockdir"
+
+for _ in $(seq 60); do
+  for i in 1 2 3 4; do
+    # Run the gate under slot $i; lockf fails both when the slot is busy and
+    # when the gate is red. Probe the same slot to tell them apart: free
+    # right after a non-zero run means the gate body itself failed.
+    if /usr/bin/lockf -t 0 "$lockdir/gate.$i.lock" "$0" --run; then
+      exit
+    elif /usr/bin/lockf -t 0 "$lockdir/gate.$i.lock" true; then
+      exit 1
+    fi
+  done
+  sleep 5
+done
+echo "gate: no slot after 5 minutes" >&2
+exit 1

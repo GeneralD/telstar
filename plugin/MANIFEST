@@ -1,0 +1,6 @@
+# plugin/MANIFEST — the port contract back to the owner's dotfiles.
+# One line per ported file:  <source in GeneralD/.config> -> <dest under plugin/rootfs/>
+# plugin/sync.sh re-copies every entry; plugin/tests/manifest.bats verifies
+# each dest exists and no secret patterns cross into this PUBLIC repo.
+#
+# Lines starting with # are comments. Empty manifest = skeleton state.

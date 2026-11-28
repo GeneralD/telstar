@@ -1,0 +1,24 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/DavidAnson/markdownlint-cli2/v0.22.1/schema/markdownlint-cli2-config-schema.json
+
+gitignore: true
+ignores:
+  - "node_modules/**"
+  - ".hackathon/**"
+noProgress: true
+showFound: false
+config:
+  default: true
+  # MD013 line-length: prose and wide tables wrap naturally; mechanical
+  # reflow is subjective and would fight the content.
+  MD013: false
+  MD024:
+    siblings_only: true
+  MD029: false
+  # MD033 no-inline-html: GitHub-markdown conventions deliberately use
+  # inline HTML (badges, <details>, <kbd>, <img>, table <br>).
+  MD033: false
+  MD040: true # fenced-code-language — fix direction is easy (default `text`)
+  # MD041 first-line-heading: generated/agent docs may lead with a comment
+  # or badge row, not an H1.
+  MD041: false
+  MD060: false

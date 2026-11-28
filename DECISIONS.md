@@ -1,0 +1,23 @@
+# DECISIONS
+
+- [init] standalone public repo `GeneralD/telstar`: the content is a product (deployable service), not dotfiles — rejected placing it in `GeneralD/.config` because that repo is private (billing constraint) and mixes personal config with infra (#775 planning thread)
+- [init] name `telstar`: first relay satellite = the GHA→CF→Devin relay — rejected `eyes-on`, `devin-satellite` (formula: name-satellite reads as official "Devin Review" satellite)
+- [init] Cloudflare Workers + Containers: host a resident `devin` — rejected official Devin Review GitHub App (fixed UX, can't host custom env), Devin Cloud API (Cognition-hosted, not the user's env), GHA `macos-latest` runner (private-repo minutes ×10), local Mac + tunnel (not cloud)
+- [init] devin CLI via `npm i -g devin@<pin>` in `node:24-bookworm-slim`: npm optional deps ship `devin-linux-x64/arm64` — rejected alpine (musl vs prebuilt binary), `cloudflare/debian-trixie` managed image (no benefit, wrangler floor) (npm registry metadata)
+- [init] Hono on both runtimes: ~12kB buys typed env + middleware chain (verify-signature → dedup → resolve-container) and is the CF lingua franca — rejected plain fetch handler (reinvents routing/middleware; golden's starter skeleton gives a working shape) — era ring: `export default app` on Workers, `@hono/node-server serve()` in container, never mixed
+- [init] native DO `ctx.container` API + `durable_object` scheduling policy: post-GA pattern — rejected `@cloudflare/containers` `Container` class (deprecated upstream) (developers.cloudflare.com/containers/guides/migrate-to-durable-object-container-api/)
+- [init] named DOs `getByName("{owner}/{repo}#{pr}")` for single-flight + dedup — rejected Queues (extra component), KV (eventually consistent, can't dedup reliably); DO serialization makes "one review in flight per PR" free (developers.cloudflare.com/containers/configuration/scaling-and-routing/)
+- [init] GitHub App `telstar[bot]` for review identity: real bot author = Copilot parity — user choice — rejected PAT (posts as user, dies with user access) and forwarded `GITHUB_TOKEN` (posts as github-actions[bot], token crosses the wire)
+- [init] App private key lives in CF Worker secret; DO mints the 1h installation token and passes it to the container via `start({env})`: the App key never enters the container — rejected minting in-container (key material in the longer-lived, less controlled layer)
+- [init] shared-secret edge auth + repo allowlist v1: matches the decided design — rejected GitHub OIDC JWT verification (heavier; documented upgrade path) (docs.github.com securely-using-pull_request_target)
+- [init] `COMMENT` review type only in v1 — Copilot's own default; REQUEST_CHANGES deferred to config later
+- [init] secrets via `wrangler secret` → `container.start({env})`, never image layers — `credentials.toml` is runtime-injected; `exec()` gets no env (CF docs pitfall) so all injection is via `start({env})` or the job HTTP POST
+- [init] `--respect-workspace-trust false` + `--permission-mode dangerous` + `--sandbox` off for container `devin -p`: trust gate blocks untrusted dirs (verified `devin --help`); the CF VM is the isolation boundary — bwrap-under-VM is unproven and unnecessary
+- [init] `/done` status contract: container entrypoint wrapper POSTs `{exit_code, review_url}` back to the DO — container logs die with the instance; every terminal state must be visible
+- [init] `setInactivityTimeout` + DO alarm renewal for reviews >10min: DO inactivity clock does not renew on container work — the design's top risk, covered by spike `container-lifecycle`
+- [init] MIT license — public repo standard, logged per repo-creation contract
+- [init] label set = unprefixed (greenfield mode)
+- [Q1] Cloudflare Workers Paid plan status → provisional: assumed yes; deploy step blocked until auth confirmed (billing est. ~$5.10/mo at 100 reviews — dominated by the $5 plan itself)
+- [Q2] GitHub App `telstar` registration → provisional: user creates it (App ID + private key → CF secrets); a PAT fallback code path is kept feature-flagged until then
+- [Q3] re-review command word → provisional: `/telstar review` + `/telstar full review` (avoids colliding with official `/devin review` app grammar)
+- [Q4] same-PR concurrent triggers → provisional: reject-with-status-comment if a job for that SHA is in flight; new SHA = new job

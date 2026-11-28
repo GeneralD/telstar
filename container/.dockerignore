@@ -1,0 +1,13 @@
+# Build context is the repo root (COPY plugin/rootfs/ /) — keep it tight.
+.git
+.github
+node_modules
+.devin
+.hackathon
+.worktrees
+docs
+worker
+*.md
+!plugin/**/*.md
+.env*
+**/credentials.toml

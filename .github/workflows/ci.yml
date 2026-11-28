@@ -1,0 +1,17 @@
+# CONTROL PLANE — orchestrator-only file (.devin bundle denies worker writes).
+name: ci
+on:
+  pull_request:
+  push:
+    branches: [main]
+jobs:
+  gate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: scripts/gate --run

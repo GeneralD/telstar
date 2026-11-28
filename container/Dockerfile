@@ -1,0 +1,32 @@
+# syntax=docker/dockerfile:1
+# Exemplar: grafana/docker-otel-lgtm/docker/Dockerfile (ARG-pinned multi-stage).
+ARG NODE_IMAGE=node:24-bookworm-slim
+
+# --- devin install stage: keeps npm cache out of the final image ---
+FROM ${NODE_IMAGE} AS devin
+ARG DEVIN_VERSION=3000.15.14
+RUN npm install --global "devin@${DEVIN_VERSION}" && npm cache clean --force
+
+FROM ${NODE_IMAGE}
+ARG GH_VERSION=2.106.0
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends \
+      ca-certificates curl git openssh-client \
+    && rm -rf /var/lib/apt/lists/*
+RUN arch="$(dpkg --print-architecture)" \
+    && curl -sSfL "https://github.com/cli/cli/releases/download/v${GH_VERSION}/gh_${GH_VERSION}_linux_${arch}.tar.gz" \
+      | tar -xz -C /usr/local/bin --strip-components=2 "gh_${GH_VERSION}_linux_${arch}/bin/gh" \
+    && gh --version
+COPY --from=devin /usr/local/lib/node_modules /usr/local/lib/node_modules
+COPY --from=devin /usr/local/bin/devin /usr/local/bin/devin
+# Review-specialized devin env: plugin/rootfs mirrors container $HOME root (/).
+COPY plugin/rootfs/ /
+COPY container/entrypoint.sh /entrypoint.sh
+COPY container/src/ /opt/telstar/
+RUN chmod +x /entrypoint.sh
+USER node
+ENV PORT=8080
+EXPOSE 8080
+HEALTHCHECK --interval=30s --timeout=5s --start-period=10s \
+  CMD node -e "fetch('http://127.0.0.1:'+(process.env.PORT||8080)+'/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
+ENTRYPOINT ["/entrypoint.sh"]

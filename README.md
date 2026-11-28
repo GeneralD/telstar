@@ -1,0 +1,43 @@
+# telstar
+
+![status](https://img.shields.io/badge/status-bootstrapping-orange) ![license](https://img.shields.io/badge/license-MIT-blue)
+
+<!-- hero image lands via the docs task — docs/assets/hero.png -->
+
+**A self-hosted Copilot-review relay**: a GitHub Actions ping wakes a
+Cloudflare-hosted Devin (`swe-2-1-max`, free on this account) running a
+review-specialized environment, which posts a rich PR review as `telstar[bot]`.
+
+```mermaid
+graph LR
+  GHA[caller workflow] -->|POST /review + HMAC| W[CF Worker]
+  W --> DO[Durable Object: one per PR]
+  DO --> C[CF Container: devin -p]
+  C -->|Reviews API| GH[GitHub PR]
+```
+
+## Status
+
+Bootstrapping under a `hackathon` run — see `GOALS.md`, `PRODUCT.md`,
+`STATUS.md`. Usage docs land with the first deploy; `examples/consumer-repo/`
+will carry the copy-paste caller.
+
+## Quickstart (target shape)
+
+1. Deploy: `wrangler deploy` (Workers Paid plan required; see
+   `docs/deploy.md` for the scoped API token — `Containers:Edit` is **not**
+   in the default template).
+2. Consumer repo: copy `examples/consumer-repo/` contents, set the
+   `TELSTAR_SHARED_SECRET` Actions secret.
+3. Open a PR → a `telstar[bot]` review arrives.
+
+## Limits
+
+- Private repos consume Actions minutes — with zero balance the trigger
+  never fires (the same constraint Copilot review has; accepted parity).
+- Fork PRs get no secrets → the call fails closed.
+- Draft PRs are skipped until `ready_for_review`.
+
+## License
+
+MIT — see `LICENSE`.

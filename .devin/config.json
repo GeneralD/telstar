@@ -1,0 +1,27 @@
+{
+  "permissions": {
+    "allow": [
+      "Read(**)", "Write(**)",
+      "Exec(scripts/gate)",
+      "Exec(git worktree)", "Exec(git fetch)", "Exec(git merge)", "Exec(git status)", "Exec(git diff)",
+      "Exec(git log)", "Exec(git rev-parse)", "Exec(git revert)", "Exec(git add)", "Exec(git commit)",
+      "Exec(git push)", "Exec(git branch)", "Exec(git remote)", "Exec(git restore)", "Exec(git rm)", "Exec(git mv)",
+      "Exec(gh pr create)", "Exec(gh pr view)", "Exec(gh pr checks)", "Exec(gh pr list)", "Exec(gh pr diff)",
+      "Exec(gh pr merge --squash)", "Exec(gh pr merge --merge)", "Exec(gh pr close)", "Exec(gh issue)",
+      "Exec(gh api)", "Exec(gh label)", "Exec(gh repo view)", "Exec(gh auth)",
+      "Exec(docker build)", "Exec(docker run)", "Exec(docker ps)", "Exec(docker images)", "Exec(docker history)",
+      "Exec(docker inspect)", "Exec(docker logs)", "Exec(docker rm)", "Exec(docker rmi)", "Exec(docker pull)",
+      "Exec(npm view)", "Exec(npm ci)", "Exec(bats)", "Exec(shellcheck)", "Exec(node --version)",
+      "Exec(date)", "Exec(df)", "Exec(uptime)", "Exec(sleep)", "Exec(ls)", "Exec(cat)", "Exec(head)", "Exec(tail)"
+    ],
+    "deny": [
+      "Exec(gh pr merge --admin)",
+      "Exec(git push --force)", "Exec(git push -f)", "Exec(git push --force-with-lease)",
+      "Exec(git push --force-if-includes)", "Exec(git push --mirror)", "Exec(git push --delete)", "Exec(git push -d)",
+      "Exec(git checkout)", "Exec(git switch)", "Exec(sudo)",
+      "Read(**/.env*)", "Write(**/.env*)",
+      "Write(**/scripts/gate)", "Write(**/.devin/**)",
+      "Write(**/.github/workflows/ci.yml)", "Write(**/.github/workflows/deploy.yml)"
+    ]
+  }
+}

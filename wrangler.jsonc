@@ -1,0 +1,27 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "telstar",
+  "main": "worker/src/index.ts",
+  "compatibility_date": "2026-11-28",
+  "durable_objects": {
+    "bindings": [
+      {
+        "name": "REVIEW_RUNNER",
+        "class_name": "ReviewRunner",
+      },
+    ],
+  },
+  // `durable_object` scheduling policy: image + instance size are passed to
+  // ctx.container.start() at runtime (post-GA API), not declared here.
+  // TODO(edge): verify exact post-GA `containers` block keys against
+  // developers.cloudflare.com/containers/configuration/wrangler/ before deploy.
+  "migrations": [
+    {
+      "tag": "v1",
+      "new_sqlite_classes": ["ReviewRunner"],
+    },
+  ],
+  "observability": {
+    "enabled": true,
+  },
+}

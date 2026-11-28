@@ -1,0 +1,10 @@
+node_modules/
+dist/
+.wrangler/
+coverage/
+.dev.vars
+.env*
+!.env.example
+.worktrees/
+.hackathon/
+*.tsbuildinfo
