@@ -67,7 +67,11 @@ const prPayload = (over: Record<string, unknown> = {}) => ({
 const commentPayload = (over: Record<string, unknown> = {}) => ({
   action: "created",
   issue: { number: 7, pull_request: { url: "https://api.github.com/x" } },
-  comment: { body: "/telstar review", user: { login: "GeneralD", type: "User" } },
+  comment: {
+    body: "/telstar review",
+    author_association: "OWNER",
+    user: { login: "GeneralD", type: "User" },
+  },
   repository: { name: "telstar", owner: { login: "GeneralD" } },
   ...over,
 });
@@ -117,6 +121,43 @@ describe("POST /webhook signature gate", () => {
       env,
     );
     expect(res.status).toBe(401);
+  });
+
+  it("rejects an oversize body before reading it all", async () => {
+    const res = await app.fetch(
+      new Request("https://telstar.test/webhook", {
+        method: "POST",
+        headers: {
+          "X-Hub-Signature-256": "sha256=deadbeef",
+          "X-GitHub-Event": "ping",
+          "content-length": String(3 * 1024 * 1024),
+        },
+        body: "{}",
+      }),
+      env,
+    );
+    expect(res.status).toBe(413);
+  });
+
+  it("stops reading a chunked body past the byte cap", async () => {
+    const stream = new ReadableStream<Uint8Array>({
+      start(ctl) {
+        const chunk = new TextEncoder().encode("x".repeat(1024 * 1024));
+        for (let i = 0; i < 4; i++) ctl.enqueue(chunk);
+        ctl.close();
+      },
+    });
+    const res = await app.fetch(
+      new Request("https://telstar.test/webhook", {
+        method: "POST",
+        headers: { "X-Hub-Signature-256": "sha256=deadbeef", "X-GitHub-Event": "ping" },
+        body: stream,
+        // @ts-expect-error undici stream bodies need this flag
+        duplex: "half",
+      }),
+      env,
+    );
+    expect(res.status).toBe(413);
   });
 
   it("fails closed when the secret is undeployed", async () => {
@@ -224,6 +265,30 @@ describe("POST /webhook issue_comment", () => {
     };
     const res = await post("issue_comment", payload);
     expect(await res.json()).toMatchObject({ status: "ignored", reason: "bot" });
+  });
+
+  it("ignores commands from accounts that cannot spend", async () => {
+    const payload = commentPayload();
+    (payload.comment as Record<string, unknown>).author_association = "NONE";
+    const res = await post("issue_comment", payload);
+    expect(await res.json()).toMatchObject({
+      status: "ignored",
+      reason: "commenter cannot spend",
+    });
+    expect(jobs).toHaveLength(0);
+    expect(vi.mocked(fetch)).not.toHaveBeenCalled();
+  });
+
+  it("lets a collaborator's command through", async () => {
+    const payload = commentPayload();
+    (payload.comment as Record<string, unknown>).author_association = "COLLABORATOR";
+    (payload.comment as Record<string, unknown>).user = {
+      login: "someone-else",
+      type: "User",
+    };
+    const res = await post("issue_comment", payload);
+    expect(res.status).toBe(202);
+    expect(jobs[0]?.body).toMatchObject({ command: "review" });
   });
 
   it("resolves the head SHA and dispatches a command event", async () => {

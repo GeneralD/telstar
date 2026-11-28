@@ -27,8 +27,10 @@ in `docs/onboarding.md`; commands in `docs/commands.md`.
 1. Deploy: `wrangler deploy` (Workers Paid plan required; see
    `docs/deploy.md` for the scoped API token — `Containers:Edit` is **not**
    in the default template).
-2. Consumer repo: copy `consumer/` contents, set the `TELSTAR_URL` and
-   `TELSTAR_SHARED_SECRET` Actions secrets.
+2. Consumer repo: install the `telstar-review` GitHub App on it — nothing
+   else. (The `consumer/` caller workflow + `TELSTAR_URL` /
+   `TELSTAR_SHARED_SECRET` secrets remain as an optional trigger for repos
+   that need `TELSTAR_MODEL` / `TELSTAR_COMMAND` variables.)
 3. Open a PR → a `telstar-review[bot]` review arrives.
 
 ## Limits

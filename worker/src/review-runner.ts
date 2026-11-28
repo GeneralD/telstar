@@ -161,14 +161,14 @@ export class ReviewRunnerCore {
       const req = parsed.data;
 
       // Webhook delivery dedup: GitHub retries a delivery until 2xx, so the
-      // same GUID can re-arrive. A bounded ring per PR is enough — anything
-      // older is also past every other dedup horizon.
+      // same GUID can re-arrive. The check runs up front, but the GUID is
+      // only RECORDED once the job is actually accepted — a failed first
+      // attempt must not swallow the recovery redelivery (GitHub preserves
+      // the GUID on redeliver). A bounded ring per PR is enough.
       const DELIVERY_RING = 32;
-      if (req.delivery) {
-        const seen = (await this.ctx.storage.get<string[]>("deliveries")) ?? [];
-        if (seen.includes(req.delivery)) return json({ status: "duplicate-delivery" }, 200);
-        await this.ctx.storage.put("deliveries", [...seen, req.delivery].slice(-DELIVERY_RING));
-      }
+      const seen = (await this.ctx.storage.get<string[]>("deliveries")) ?? [];
+      if (req.delivery && seen.includes(req.delivery))
+        return json({ status: "duplicate-delivery" }, 200);
 
       const current = await this.ctx.storage.get<JobRecord>("job");
       // Same-head skip: a successful review of this head already exists, so
@@ -259,6 +259,11 @@ export class ReviewRunnerCore {
         reason: null,
       };
       await this.ctx.storage.put("job", rec);
+      if (req.delivery)
+        await this.ctx.storage.put(
+          "deliveries",
+          [...seen, req.delivery].slice(-DELIVERY_RING),
+        );
       this.observeExit(rec.jobId);
       await this.ctx.storage.setAlarm(Date.now() + ALARM_MS);
       this.ctx.waitUntil(this.consumeJob(container, rec));

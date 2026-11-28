@@ -257,6 +257,19 @@ describe("ReviewRunnerCore /job", () => {
     expect(c.jobRequests).toHaveLength(1);
   });
 
+  it("lets a redelivery through after a failed first attempt", async () => {
+    const c = makeContainer();
+    const { ctx, pending } = makeCtx(c);
+    const bad = new ReviewRunnerCore(ctx, makeEnv({ DEVIN_CREDENTIALS_TOML: undefined }));
+    const first = await bad.fetch(postJob({ ...JOB, delivery: "guid-9" }));
+    expect(first.status).toBe(503);
+    const good = new ReviewRunnerCore(ctx, makeEnv());
+    const res = await good.fetch(postJob({ ...JOB, delivery: "guid-9" }));
+    expect(res.status).toBe(202);
+    await pending.at(-1);
+    expect(c.jobRequests).toHaveLength(1);
+  });
+
   it("skips an automatic re-trigger once a head was reviewed", async () => {
     const c = makeContainer();
     const { ctx, pending } = makeCtx(c);

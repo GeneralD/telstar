@@ -21,6 +21,9 @@ onto the same relay contract and the same per-PR runner.
 
 Post a comment **on a PR** whose body *starts with* the command. One command
 per comment; anything else in the body is ignored. Bot comments never match.
+On the webhook path the commenter must also be the repo's `OWNER`, `MEMBER`,
+or `COLLABORATOR` — a signed delivery proves the comment is real, not that
+the commenter may spend the review budget.
 
 The command word may be `/telstar`, `@telstar`, or `@telstar-review`
 (the GitHub App's slug — that form renders as a real mention, like
@@ -52,7 +55,7 @@ official Devin GitHub App.
 The sibling variable `TELSTAR_MODEL` selects the devin model per repo —
 one of the free `swe-2-1` variants; anything else gets a `400` from the
 relay and the run fails visibly in Actions. Details:
-`docs/onboarding.md` § "Picking the review model".
+`docs/onboarding.md` § "The Actions caller — optional trigger only".
 
 ## What a command becomes
 
