@@ -21,3 +21,7 @@
 - [Q2] GitHub App `telstar` registration → provisional: user creates it (App ID + private key → CF secrets); a PAT fallback code path is kept feature-flagged until then
 - [Q3] re-review command word → provisional: `/telstar review` + `/telstar full review` (avoids colliding with official `/devin review` app grammar)
 - [Q4] same-PR concurrent triggers → provisional: reject-with-status-comment if a job for that SHA is in flight; new SHA = new job
+- [workflows] `consumer/` replaces `examples/consumer-repo/` (squad scope owns `consumer/**`); ADR convention kept — self-contained dir mirroring the target layout + per-dir README
+- [workflows] reusable input `repo` takes the `owner/repo` slug (pass `github.repository`) and splits it inside the step — schema needs `owner`+`repo` separately but #5 fixes inputs at repo/pr_number/head_sha; `event`/`command` are derived from `github.event`, not inputs
+- [workflows] consumer repo secrets stay `TELSTAR_URL` + `TELSTAR_SHARED_SECRET` (GOALS/README/worker env name); the caller maps the latter to the contract secret `TELSTAR_SECRET` — contract names per #5, repo names per GOALS
+- [workflows] comment commands on draft PRs DO fire — the draft skip applies to automatic triggers; an explicit command is explicit intent

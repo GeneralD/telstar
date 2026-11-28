@@ -1,0 +1,95 @@
+# Expected triggers: callers route `pull_request` (opened, ready_for_review)
+# and `issue_comment` (created, on a PR, body starts with the command word)
+# events here — see docs/commands.md and docs/onboarding.md.
+#
+# This workflow is the whole CI-side cost of telstar: one HMAC-signed POST to
+# the relay and done. No checkout, no devin in Actions — the Cloudflare side
+# owns the real work, so a run takes seconds of runner time.
+#
+# Consumers pin `GeneralD/telstar/.github/workflows/telstar-review.yml@v1`
+# (the `v1` major tag floats on the latest v1.x.y release — tags are cut by
+# the release flow, never here).
+name: telstar-review
+
+on:
+  workflow_call:
+    inputs:
+      repo:
+        description: 'Full repository slug `owner/name` — pass `github.repository`.'
+        required: true
+        type: string
+      pr_number:
+        description: 'Pull request number to review.'
+        required: true
+        type: number
+      head_sha:
+        description: 'Head commit SHA of the pull request.'
+        required: true
+        type: string
+    secrets:
+      TELSTAR_URL:
+        description: 'Base URL of the deployed telstar Worker, e.g. https://telstar.<account>.workers.dev'
+        required: true
+      TELSTAR_SECRET:
+        description: 'Shared HMAC secret — the consumer repo secret TELSTAR_SHARED_SECRET mapped through by the caller.'
+        required: true
+
+permissions: {}
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      # The POST body is the one relay contract: worker/src/routes/review.schema.ts.
+      # `event` and `command` are derived from the trigger context here so
+      # callers stay thin and the input list stays at repo/pr_number/head_sha.
+      - name: POST /review
+        env:
+          REPO: ${{ inputs.repo }}
+          PR_NUMBER: ${{ inputs.pr_number }}
+          HEAD_SHA: ${{ inputs.head_sha }}
+          EVENT_NAME: ${{ github.event_name }}
+          EVENT_ACTION: ${{ github.event.action }}
+          # Passed via env, never interpolated into the script — a comment
+          # body is untrusted input and must not reach the shell as code.
+          COMMENT_BODY: ${{ github.event.comment.body }}
+          COMMAND_WORD: ${{ vars.TELSTAR_COMMAND || '/telstar' }}
+          TELSTAR_URL: ${{ secrets.TELSTAR_URL }}
+          TELSTAR_SECRET: ${{ secrets.TELSTAR_SECRET }}
+        run: |
+          set -euo pipefail
+
+          owner="${REPO%%/*}"
+          name="${REPO#*/}"
+
+          command=""
+          if [ "$EVENT_NAME" = "issue_comment" ]; then
+            event="command"
+            case "$COMMENT_BODY" in
+              "$COMMAND_WORD full review"*) command="full-review" ;;
+              "$COMMAND_WORD review"*) command="review" ;;
+            esac
+          else
+            event="$EVENT_ACTION"
+          fi
+
+          body="$(jq -nc \
+            --arg owner "$owner" --arg repo "$name" \
+            --argjson pr_number "$PR_NUMBER" \
+            --arg head_sha "$HEAD_SHA" \
+            --arg event "$event" --arg command "$command" \
+            '{owner:$owner, repo:$repo, pr_number:$pr_number, head_sha:$head_sha, event:$event}
+             + (if $command == "" then {} else {command:$command} end)')"
+
+          # X-Telstar-Signature: sha256=<hmac-sha256 of `${ts}.${rawBody}`> —
+          # the contract owned by worker/src/middlewares/verify-signature.ts.
+          ts="$(date +%s)"
+          sig="$(printf '%s.%s' "$ts" "$body" | openssl dgst -sha256 -hmac "$TELSTAR_SECRET" | awk '{print $NF}')"
+
+          curl -q -fsS --max-time 20 -X POST "${TELSTAR_URL%/}/review" \
+            -H 'content-type: application/json' \
+            -H "x-telstar-timestamp: $ts" \
+            -H "x-telstar-signature: sha256=$sig" \
+            --data "$body"
+          echo "telstar: relay accepted $owner/$name#$PR_NUMBER @ ${HEAD_SHA:0:7} ($event)"
