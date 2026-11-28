@@ -51,3 +51,7 @@ Plugin + workflows merged; spike #2 GO (linux devin posts real reviews); edge sq
 ## Latest screen
 
 `docs/assets/hero.png` in README.
+
+## Live
+
+Deployed at `https://telstar.yumejustice.workers.dev` (Workers Paid, personal account).
