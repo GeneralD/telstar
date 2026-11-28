@@ -36,6 +36,31 @@ graph LR
 ### `plugin/rootfs`
 
 - `plugin/rootfs/home/node/.config/devin/AGENTS.md`
+- `plugin/rootfs/home/node/.config/devin/agents/pr-reviewer.md`
+- `plugin/rootfs/home/node/.config/devin/config.json`
+- `plugin/rootfs/home/node/.config/devin/hooks/deny-guard.sh`
+- `plugin/rootfs/home/node/.config/devin/prompts/review.md`
+- `plugin/rootfs/home/node/.config/devin/rules/dart-conventions.md`
+- `plugin/rootfs/home/node/.config/devin/rules/doc-invariant-sync.md`
+- `plugin/rootfs/home/node/.config/devin/rules/external-input.md`
+- `plugin/rootfs/home/node/.config/devin/rules/gh-pagination.md`
+- `plugin/rootfs/home/node/.config/devin/rules/gh-reactions.md`
+- `plugin/rootfs/home/node/.config/devin/rules/github-markdown.md`
+- `plugin/rootfs/home/node/.config/devin/rules/haskell-conventions.md`
+- `plugin/rootfs/home/node/.config/devin/rules/link-hygiene.md`
+- `plugin/rootfs/home/node/.config/devin/rules/pr-review-conduct.md`
+- `plugin/rootfs/home/node/.config/devin/rules/python-conventions.md`
+- `plugin/rootfs/home/node/.config/devin/rules/ruby-conventions.md`
+- `plugin/rootfs/home/node/.config/devin/rules/rust-conventions.md`
+- `plugin/rootfs/home/node/.config/devin/rules/shell-conventions.md`
+- `plugin/rootfs/home/node/.config/devin/rules/swift-conventions.md`
+- `plugin/rootfs/home/node/.config/devin/rules/typescript-conventions.md`
+- `plugin/rootfs/home/node/.config/devin/skills/cross-repo-review/depths/quick.md`
+- `plugin/rootfs/home/node/.config/devin/skills/cross-repo-review/depths/standard.md`
+- `plugin/rootfs/home/node/.config/devin/skills/cross-repo-review/depths/thorough.md`
+- `plugin/rootfs/home/node/.config/devin/skills/peer-review/SKILL.md`
+- `plugin/rootfs/home/node/.config/gh/bin/gh-reaction`
+- `plugin/rootfs/home/node/.config/gh/config.yml`
 
 ### `scripts`
 

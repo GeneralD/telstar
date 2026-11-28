@@ -28,3 +28,12 @@ setup() {
   ! grep -rEl 'windsurf_api_key = "|ghp_[A-Za-z0-9]{20,}|github_pat_|op://[^" ]+' \
     "$plugin_dir/rootfs/" 2>/dev/null
 }
+
+@test "no machine-local references inside plugin/rootfs" {
+  # The payload is ported from a real machine — literal $HOME, absolute
+  # /Users/ paths, plist paths, and jam/mcpm wiring must not cross into
+  # the image. `~/` (tilde) is portable and allowed.
+  ! grep -rEl '\$HOME|/Users/|\.plist|mcpm|launchd|Library/' \
+    "$plugin_dir/rootfs/" 2>/dev/null
+  ! grep -rwEl 'jam' "$plugin_dir/rootfs/" 2>/dev/null
+}

@@ -21,3 +21,5 @@
 - [Q2] GitHub App `telstar` registration → provisional: user creates it (App ID + private key → CF secrets); a PAT fallback code path is kept feature-flagged until then
 - [Q3] re-review command word → provisional: `/telstar review` + `/telstar full review` (avoids colliding with official `/devin review` app grammar)
 - [Q4] same-PR concurrent triggers → provisional: reject-with-status-comment if a job for that SHA is in flight; new SHA = new job
+- [#3] env payload stays `plugin/rootfs/` mirroring `$HOME` (committed `COPY plugin/rootfs/ /` contract), not a flat `plugin/env/` — the real constraint was no literal `.devin` dir via the Write tool; `.devin/rules` is a symlink into `.config/devin/rules`, matching the source machine's own layout so both `~/.devin/rules` (what Devin reads) and `~/.config/devin/rules` (what ported files reference) resolve
+- [#3] verdict: peer-review ported verbatim incl. its APPROVE/REQUEST_CHANGES table; the v1 COMMENT clamp lives in the task prompt (prompts/review.md) + AGENTS.md guidance, not in the ported skill
