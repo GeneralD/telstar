@@ -48,6 +48,13 @@ and POSTs the relay contract (`worker/src/routes/review.schema.ts`):
 | `pull_request` any type | the event `action` (`opened`, `ready_for_review`, …) | — |
 | `issue_comment` matching the word | `command` | `review` or `full-review` |
 
+`event` is the raw `pull_request` action, so it must stay inside the
+schema enum (`opened`, `reopened`, `synchronize`, `ready_for_review`,
+`command`). Adding other caller types (e.g. `labeled`) sends a value the
+relay rejects with `400` — the schema's review actions cover the
+review-relevant triggers, so the constraint only bites custom
+extensions.
+
 The relay answers `202` and reviews asynchronously; the review lands on the
 PR as a `telstar[bot]` GitHub review of type `COMMENT`. A `4xx`/`5xx` from
 the relay fails the workflow run — a visible failure beats a silent one.

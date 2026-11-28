@@ -23,7 +23,7 @@ trigger surface as Copilot review, running on a self-hosted Devin.
 
 ## Expected output
 
-Within a few minutes (cold start included) the PR gets one `COMMENT`
+Within ~10 minutes (container cold start included) the PR gets one `COMMENT`
 review authored by `telstar[bot]` — severity-labelled inline comments
 plus a summary body. A clean PR still gets a review saying so; silence
 means something is wrong. Commenting `/telstar review` produces another
