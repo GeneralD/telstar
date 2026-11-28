@@ -1,0 +1,10 @@
+{
+  "models": [
+    "swe-2-1",
+    "swe-2-1-low",
+    "swe-2-1-medium",
+    "swe-2-1-high",
+    "swe-2-1-xhigh",
+    "swe-2-1-max"
+  ]
+}

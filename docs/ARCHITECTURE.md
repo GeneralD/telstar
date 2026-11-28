@@ -35,7 +35,13 @@ graph LR
 
 ### `container/src`
 
+- `container/src/argv.mjs`
+- `container/src/config.mjs`
 - `container/src/listener.mjs`
+
+### `shared`
+
+- `shared/telstar.json`
 
 ### `plugin/rootfs`
 

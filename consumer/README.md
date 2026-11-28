@@ -19,7 +19,9 @@ trigger surface as Copilot review, running on a self-hosted Devin.
 2. In your repo: **Settings → Secrets and variables → Actions**, add the
    secrets `TELSTAR_URL` (Worker base URL, e.g.
    `https://telstar.<account>.workers.dev`) and `TELSTAR_SHARED_SECRET`
-   (the shared HMAC secret from the telstar deploy).
+   (the shared HMAC secret from the telstar deploy). Optional variables:
+   `TELSTAR_COMMAND` (replace the command words) and `TELSTAR_MODEL` (a
+   free `swe-2-1` variant — pick the review effort).
 3. Open a PR.
 
 ## Expected output

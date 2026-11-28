@@ -34,7 +34,7 @@ graph LR
 ## Module inventory
 
 MERMAID
-  for d in worker/src container/src plugin/rootfs scripts .github/workflows; do
+  for d in worker/src container/src shared plugin/rootfs scripts .github/workflows; do
     # Backticks below are markdown output, not command substitutions.
     # shellcheck disable=SC2016
     printf '### `%s`\n\n' "$d"

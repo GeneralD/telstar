@@ -24,6 +24,9 @@ COPY --from=devin /usr/local/lib/node_modules /usr/local/lib/node_modules
 RUN ln -s /usr/local/lib/node_modules/devin/bin/devin.js /usr/local/bin/devin
 # Review-specialized devin env: plugin/rootfs mirrors container $HOME root (/).
 COPY plugin/rootfs/ /
+# The shared review-policy catalog — same file the Worker bundles, so both
+# gates enforce one model list (see worker/src/routes/review.schema.ts).
+COPY shared/telstar.json /home/node/.config/telstar/telstar.json
 COPY container/entrypoint.sh /entrypoint.sh
 COPY container/src/ /opt/telstar/
 RUN chmod +x /entrypoint.sh && chown -R node:node /home/node

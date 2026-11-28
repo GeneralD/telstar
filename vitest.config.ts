@@ -5,7 +5,7 @@ import { defineConfig } from "vitest/config";
 // imports `cloudflare:workers` (see worker/src/index.ts).
 export default defineConfig({
   test: {
-    include: ["worker/tests/**/*.test.ts"],
+    include: ["worker/tests/**/*.test.ts", "container/tests/**/*.test.mjs"],
     coverage: { reporter: ["text"], include: ["worker/src/**/*.ts"] },
   },
 });
