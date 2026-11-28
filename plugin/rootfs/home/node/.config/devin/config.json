@@ -1,0 +1,121 @@
+{
+  "version": 1,
+  "read_config_from": {
+    "claude": false,
+    "codex": false,
+    "copilot": false,
+    "kiro": false
+  },
+  "permission_mode": "smart",
+  "permissions": {
+    "allow": [
+      "Exec(git)",
+      "Exec(gh)",
+      "Exec(jq)",
+      "Exec(ls)",
+      "Exec(cat)",
+      "Exec(head)",
+      "Exec(tail)",
+      "Exec(wc)",
+      "Exec(grep)",
+      "Exec(rg)",
+      "Exec(sed)",
+      "Exec(awk)",
+      "Exec(sort)",
+      "Exec(uniq)",
+      "Exec(tr)",
+      "Exec(cut)",
+      "Exec(xargs)",
+      "Exec(find)",
+      "Exec(diff)",
+      "Exec(stat)",
+      "Exec(file)",
+      "Exec(realpath)",
+      "Exec(readlink)",
+      "Exec(basename)",
+      "Exec(dirname)",
+      "Exec(pwd)",
+      "Exec(echo)",
+      "Exec(printf)",
+      "Exec(true)",
+      "Exec(test)",
+      "Exec(date)",
+      "Exec(env)",
+      "Exec(uname)",
+      "Exec(mkdir)",
+      "Exec(cp)",
+      "Exec(mv)",
+      "Exec(touch)",
+      "Exec(rm)",
+      "Exec(tar)",
+      "Exec(bash)",
+      "Exec(sh)",
+      "Exec(node)",
+      "Exec(npm)",
+      "Exec(npx)",
+      "Exec(yarn)",
+      "Exec(pnpm)",
+      "Exec(bun)",
+      "Exec(cargo)",
+      "Exec(go)",
+      "Exec(make)",
+      "Exec(pytest)",
+      "Exec(python3)",
+      "Exec(bundle)",
+      "Exec(rake)",
+      "Exec(mvn)",
+      "Exec(./gradlew)",
+      "Exec(swift)",
+      "Exec(dart)",
+      "Exec(flutter)",
+      "Exec(mix)",
+      "Exec(dotnet)",
+      "Exec(composer)",
+      "Exec(cabal)",
+      "Exec(stack)",
+      "Exec(shellcheck)"
+    ],
+    "deny": [
+      "Exec(git push)",
+      "Exec(gh pr merge)",
+      "Exec(gh repo create)",
+      "Exec(gh repo fork)",
+      "Exec(gh release)",
+      "Exec(gh secret)",
+      "Exec(gh auth)",
+      "Exec(gh ssh-key)",
+      "Exec(gh gpg-key)",
+      "Exec(gh workflow)",
+      "Exec(ssh)",
+      "Exec(scp)",
+      "Exec(sftp)",
+      "Exec(ssh-keygen)",
+      "Exec(curl)",
+      "Exec(wget)"
+    ]
+  },
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "exec",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "~/.config/devin/hooks/deny-guard.sh",
+            "timeout": 10
+          }
+        ]
+      }
+    ]
+  },
+  "agent": {
+    "model": "swe-2-1-max",
+    "subagent_model": "swe-2-1-max",
+    "show_history_on_continue": false
+  },
+  "attribution": false,
+  "skip_home_directory_warning": true,
+  "skip_workspace_trust": true,
+  "auto_update": false,
+  "session_store": "files"
+}
