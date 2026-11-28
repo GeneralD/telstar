@@ -1,6 +1,6 @@
 ---
 name: telstar
-description: How PR reviews work in this repository — the telstar relay triggers on PR open and on PR-comment commands, and posts reviews as telstar-review[bot]. Use when asked about review automation, the /telstar or @telstar commands, or why a review did or did not arrive.
+description: How PR reviews work in this repository — the telstar relay triggers on PR open, pushes to a PR (synchronize), and PR-comment commands, and posts reviews as telstar-review[bot]. Use when asked about review automation, the /telstar or @telstar commands, or why a review did or did not arrive.
 ---
 
 # telstar in this repo
@@ -12,7 +12,8 @@ result as a `telstar-review[bot]` GitHub review (type `COMMENT`).
 
 ## Triggers
 
-- **Auto:** opening a non-draft PR, or marking a draft ready for review.
+- **Auto:** opening a non-draft PR, marking a draft ready for review, or
+  pushing new commits (`synchronize`).
 - **Manual:** comment on a PR — the comment must *start* with the command,
   using any of the three words `/telstar`, `@telstar`, `@telstar-review`:
   - `… review` — review the current head (incremental since the last
