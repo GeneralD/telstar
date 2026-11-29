@@ -12,7 +12,7 @@
 // re-wakes an evicted DO which reconciles via GET /status. Hard ceiling:
 // MAX_REVIEW_MS stays under the 1h installation-token lifetime.
 import type { Env } from "./env";
-import { postPrComment, tokenForRepo } from "./lib/github-app";
+import { getPr, GitHubApiError, postPrComment, tokenForRepo } from "./lib/github-app";
 import { sha256Hex } from "./lib/bytes";
 import { ndjsonLines } from "./lib/ndjson";
 import { reviewRequestSchema, type ReviewRequest } from "./routes/review.schema";
@@ -160,18 +160,62 @@ export class ReviewRunnerCore {
       if (!parsed.success) return json({ status: "rejected", issues: parsed.error.issues }, 400);
       const req = parsed.data;
 
+      // Webhook delivery dedup: GitHub does not auto-redeliver, but manual
+      // and API redeliveries preserve the X-GitHub-Delivery GUID, so the
+      // same delivery can re-arrive. The GUID lives outside the body HMAC,
+      // so the signed payload's fingerprint is deduped too — a captured
+      // body replayed under a fresh GUID still hits the ring. Keys are
+      // recorded only once the job is actually accepted — a failed first
+      // attempt must not swallow the recovery redelivery. A bounded ring
+      // per PR is enough.
+      const DELIVERY_RING = 32;
+      const keys = [
+        req.delivery && `d:${req.delivery}`,
+        req.fingerprint && `h:${req.fingerprint}`,
+      ].filter((k): k is string => Boolean(k));
+      const seen = (await this.ctx.storage.get<string[]>("deliveries")) ?? [];
+      if (keys.some((k) => seen.includes(k)))
+        return json({ status: "duplicate-delivery" }, 200);
+
       const current = await this.ctx.storage.get<JobRecord>("job");
-      if (current?.state === "running") {
-        // Q4: same SHA in flight → duplicate, note it; new SHA → supersede.
-        if (current.req.head_sha === req.head_sha) {
-          void this.note(
-            req,
-            `a review for this head SHA is already running — duplicate trigger ignored`,
-          );
-          return json({ status: "duplicate" }, 200);
-        }
-        await this.supersede(current, req);
+      // Same-head skip: a successful review of this head already exists, so
+      // an automatic re-trigger burns no container. Explicit commands bypass
+      // it — the user asked again on purpose.
+      if (
+        current?.state === "done" &&
+        current.req.head_sha === req.head_sha &&
+        current.exitCode === 0 &&
+        req.event !== "command"
+      )
+        return json({ status: "already-reviewed" }, 200);
+      if (current?.state === "running" && current.req.head_sha === req.head_sha) {
+        void this.note(
+          req,
+          `a review for this head SHA is already running — duplicate trigger ignored`,
+        );
+        return json({ status: "duplicate" }, 200);
       }
+
+      // Freshness at serialized admission, not at the route: a delivery can
+      // be delayed between the route's own gates and this point, and
+      // deliveries arrive out of order — only inside blockConcurrencyWhile
+      // is the check atomic with the supersede decision it protects. One
+      // token mint + one GET per accepted job. A null answer means no
+      // GitHub auth is configured; that falls through to mint()'s own 503.
+      const live = await getPr(this.env, req.owner, req.repo, req.pr_number).catch((err) => {
+        if (!(err instanceof GitHubApiError)) throw err;
+        return "error" as const;
+      });
+      if (live === "error")
+        return json({ status: "upstream-error", reason: "github pr lookup failed" }, 502);
+      if (live) {
+        if (live.state !== "open") return json({ status: "ignored", reason: "pr closed" }, 200);
+        if (live.head_sha.toLowerCase() !== req.head_sha.toLowerCase())
+          return json({ status: "ignored", reason: "stale head" }, 200);
+        if (live.draft && req.event !== "command")
+          return json({ status: "ignored", reason: "draft" }, 200);
+      }
+      if (current?.state === "running") await this.supersede(current, req);
 
       if (!this.env.DEVIN_CREDENTIALS_TOML)
         return json({ status: "misconfigured", reason: "DEVIN_CREDENTIALS_TOML unset" }, 503);
@@ -239,6 +283,8 @@ export class ReviewRunnerCore {
         reason: null,
       };
       await this.ctx.storage.put("job", rec);
+      if (keys.length)
+        await this.ctx.storage.put("deliveries", [...seen, ...keys].slice(-DELIVERY_RING));
       this.observeExit(rec.jobId);
       await this.ctx.storage.setAlarm(Date.now() + ALARM_MS);
       this.ctx.waitUntil(this.consumeJob(container, rec));

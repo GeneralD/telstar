@@ -152,10 +152,33 @@ const commentBodies = () =>
     .mock.calls.filter(([input]) => String(input).includes("/comments"))
     .map(([, init]) => String(init?.body));
 
+// The DO resolves the live PR at admission — mutable so a test can move the
+// head, draft, or close it between "deliveries". livePrDown maps to an
+// upstream GitHubApiError.
+let livePr: { sha: string; draft: boolean; state: string };
+let livePrDown = false;
+
 beforeEach(() => {
+  livePr = { sha: JOB.head_sha, draft: false, state: "open" };
+  livePrDown = false;
   vi.stubGlobal(
     "fetch",
-    vi.fn(async () => new Response("{}", { status: 201 })),
+    vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes("/pulls/")) {
+        if (livePrDown) return new Response("github down", { status: 500 });
+        return new Response(
+          JSON.stringify({
+            head: { sha: livePr.sha },
+            user: { login: "GeneralD", type: "User" },
+            draft: livePr.draft,
+            state: livePr.state,
+          }),
+          { status: 200 },
+        );
+      }
+      return new Response("{}", { status: 201 });
+    }),
   );
 });
 
@@ -232,6 +255,7 @@ describe("ReviewRunnerCore /job", () => {
     const { ctx, pending, rec } = makeCtx(c);
     const runner = new ReviewRunnerCore(ctx, makeEnv());
     await runner.fetch(postJob());
+    livePr.sha = "ffffffffffffffff"; // the PR's head moved between deliveries
     const res = await runner.fetch(postJob({ ...JOB, head_sha: "ffffffffffffffff" }));
     expect(res.status).toBe(202);
     expect(c.destroys.length).toBeGreaterThanOrEqual(1);
@@ -244,6 +268,122 @@ describe("ReviewRunnerCore /job", () => {
     // the supersede note is the only PR-side signal for the old job.
     expect(commentBodies().some((b) => b.includes("exited mid-review"))).toBe(false);
     expect(commentBodies().some((b) => b.includes("superseded"))).toBe(true);
+  });
+
+  it("drops a repeated webhook delivery GUID before any work", async () => {
+    const c = makeContainer();
+    const { ctx, pending } = makeCtx(c);
+    const runner = new ReviewRunnerCore(ctx, makeEnv());
+    await runner.fetch(postJob({ ...JOB, delivery: "guid-1" }));
+    const dup = await runner.fetch(postJob({ ...JOB, delivery: "guid-1" }));
+    expect(await dup.json()).toMatchObject({ status: "duplicate-delivery" });
+    await pending.at(-1);
+    expect(c.jobRequests).toHaveLength(1);
+  });
+
+  it("lets a redelivery through after a failed first attempt", async () => {
+    const c = makeContainer();
+    const { ctx, pending } = makeCtx(c);
+    const bad = new ReviewRunnerCore(ctx, makeEnv({ DEVIN_CREDENTIALS_TOML: undefined }));
+    const first = await bad.fetch(postJob({ ...JOB, delivery: "guid-9" }));
+    expect(first.status).toBe(503);
+    const good = new ReviewRunnerCore(ctx, makeEnv());
+    const res = await good.fetch(postJob({ ...JOB, delivery: "guid-9" }));
+    expect(res.status).toBe(202);
+    await pending.at(-1);
+    expect(c.jobRequests).toHaveLength(1);
+  });
+
+  it("skips an automatic re-trigger once a head was reviewed", async () => {
+    const c = makeContainer();
+    const { ctx, pending } = makeCtx(c);
+    const runner = new ReviewRunnerCore(ctx, makeEnv());
+    await runner.fetch(postJob());
+    await pending.at(-1);
+    const res = await runner.fetch(postJob({ ...JOB, delivery: "guid-2" }));
+    expect(await res.json()).toMatchObject({ status: "already-reviewed" });
+    expect(c.jobRequests).toHaveLength(1);
+  });
+
+  it("lets an explicit command re-review a finished head", async () => {
+    const c = makeContainer();
+    const { ctx, pending } = makeCtx(c);
+    const runner = new ReviewRunnerCore(ctx, makeEnv());
+    await runner.fetch(postJob());
+    await pending.at(-1);
+    const res = await runner.fetch(
+      postJob({ ...JOB, event: "command", command: "full-review", delivery: "guid-3" }),
+    );
+    expect(res.status).toBe(202);
+    await pending.at(-1);
+    expect(c.jobRequests).toHaveLength(2);
+  });
+
+  it("drops a captured body replayed under a fresh delivery GUID", async () => {
+    const c = makeContainer();
+    const { ctx, pending } = makeCtx(c);
+    const runner = new ReviewRunnerCore(ctx, makeEnv());
+    await runner.fetch(postJob({ ...JOB, delivery: "g-1", fingerprint: "fp-1" }));
+    const replay = await runner.fetch(postJob({ ...JOB, delivery: "g-2", fingerprint: "fp-1" }));
+    expect(await replay.json()).toMatchObject({ status: "duplicate-delivery" });
+    await pending.at(-1);
+    expect(c.jobRequests).toHaveLength(1);
+  });
+
+  it("refuses a delayed delivery whose head the PR has moved past", async () => {
+    // The R4 race: H1's request is delayed until after H2's job is running.
+    // Without an admission-side check it would supersede H2 and leave the
+    // current head unreviewed.
+    const c = makeContainer();
+    c.nextJob = () => {
+      const s = openStream();
+      c.jobStream = s;
+      return s.stream;
+    };
+    const { ctx, pending, rec } = makeCtx(c);
+    const runner = new ReviewRunnerCore(ctx, makeEnv());
+    livePr.sha = "ffffffffffffffff"; // head moved to H2 before H1 arrives
+    await runner.fetch(postJob({ ...JOB, head_sha: "ffffffffffffffff", delivery: "g-h2" }));
+    livePr.sha = "ffffffffffffffff";
+    const late = await runner.fetch(
+      postJob({ ...JOB, head_sha: JOB.head_sha, delivery: "g-h1" }),
+    );
+    expect(await late.json()).toMatchObject({ status: "ignored", reason: "stale head" });
+    expect(rec()?.state).toBe("running"); // H2 keeps running
+    expect((rec()?.req as { head_sha: string }).head_sha).toBe("ffffffffffffffff");
+    c.jobStream?.close();
+    await pending.at(-1);
+  });
+
+  it("ignores jobs for PRs that turned draft or closed before admission", async () => {
+    const c = makeContainer();
+    const { ctx } = makeCtx(c);
+    const runner = new ReviewRunnerCore(ctx, makeEnv());
+    livePr.draft = true;
+    expect(await (await runner.fetch(postJob())).json()).toMatchObject({
+      status: "ignored",
+      reason: "draft",
+    });
+    // An explicit command is explicit — drafts are allowed there.
+    const cmd = await runner.fetch(
+      postJob({ ...JOB, event: "command", command: "review", delivery: "g-c1" }),
+    );
+    expect(cmd.status).toBe(202);
+    livePr.state = "closed";
+    // A different head so the same-sha early-outs don't fire first.
+    const closed = await runner.fetch(postJob({ ...JOB, head_sha: "dddddddddddddddd" }));
+    expect(await closed.json()).toMatchObject({ status: "ignored", reason: "pr closed" });
+  });
+
+  it("answers 502 when the live PR lookup fails upstream", async () => {
+    const c = makeContainer();
+    const { ctx } = makeCtx(c);
+    const runner = new ReviewRunnerCore(ctx, makeEnv());
+    livePrDown = true;
+    const res = await runner.fetch(postJob());
+    expect(res.status).toBe(502);
+    expect(await res.json()).toMatchObject({ status: "upstream-error" });
+    expect(c.jobRequests).toHaveLength(0);
   });
 });
 
@@ -274,7 +414,10 @@ describe("ReviewRunnerCore warm reuse", () => {
   it("reuses the container when the token outlives the ceiling plus margin", async () => {
     const expiresAt = Date.now() + 60 * 60_000;
     const box = await seedFinished({ tokenExpiresAt: expiresAt });
-    const res = await new ReviewRunnerCore(box.ctx, makeEnv()).fetch(postJob());
+    livePr.sha = "aaaaaaaaaaaaaaaa";
+    const res = await new ReviewRunnerCore(box.ctx, makeEnv()).fetch(
+      postJob({ ...JOB, head_sha: "aaaaaaaaaaaaaaaa" }),
+    );
     expect(res.status).toBe(202);
     expect(await res.json()).toMatchObject({ status: "started", reused: true });
     expect(box.container.starts).toHaveLength(0); // no cold start, no new mint
@@ -284,7 +427,10 @@ describe("ReviewRunnerCore warm reuse", () => {
 
   it("cold-starts when the token dies inside the job ceiling", async () => {
     const box = await seedFinished({ tokenExpiresAt: Date.now() + 30 * 60_000 });
-    const res = await new ReviewRunnerCore(box.ctx, makeEnv()).fetch(postJob());
+    livePr.sha = "bbbbbbbbbbbbbbbb";
+    const res = await new ReviewRunnerCore(box.ctx, makeEnv()).fetch(
+      postJob({ ...JOB, head_sha: "bbbbbbbbbbbbbbbb" }),
+    );
     expect(res.status).toBe(202);
     expect(await res.json()).toMatchObject({ status: "started", reused: false });
     expect(box.container.starts).toHaveLength(1);
@@ -399,6 +545,7 @@ describe("ReviewRunnerCore container exit", () => {
     const { ctx, pending, rec } = makeCtx(c);
     const runner = new ReviewRunnerCore(ctx, makeEnv());
     await runner.fetch(postJob());
+    livePr.sha = "ffffffffffffffff";
     await runner.fetch(postJob({ ...JOB, head_sha: "ffffffffffffffff" }));
     c.exit(); // the post-supersede container dies mid-review
     await pending.at(-2); // the new monitor's settle chain

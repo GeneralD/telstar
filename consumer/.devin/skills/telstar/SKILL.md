@@ -5,10 +5,13 @@ description: How PR reviews work in this repository — the telstar relay trigge
 
 # telstar in this repo
 
-PRs here are reviewed by **telstar** — a self-hosted review relay. A GitHub
-Actions caller (`.github/workflows/telstar.yml`) POSTs each eligible PR event
-to a Cloudflare Worker, which runs a review-specialized Devin and posts the
-result as a `telstar-review[bot]` GitHub review (type `COMMENT`).
+PRs here are reviewed by **telstar** — a self-hosted review relay. Eligible
+PR events reach a Cloudflare Worker either through the telstar-review GitHub
+App's webhooks (no repo files needed) or, if present, an Actions caller
+(`.github/workflows/telstar.yml`) that adds the `TELSTAR_MODEL` /
+`TELSTAR_COMMAND` repo-variable overrides. The Worker runs a
+review-specialized Devin and posts the result as a `telstar-review[bot]`
+GitHub review (type `COMMENT`).
 
 ## Triggers
 
@@ -33,12 +36,14 @@ the Actions log.
 
 Check, in order:
 
-1. The `telstar` workflow run under **Actions** — a `route` job notice saying
-   "telstar not configured" means the secrets are missing (expected on fork
-   PRs; fork PRs are never reviewed).
-2. Draft PRs fire nothing until `ready_for_review`; bot-authored PRs are
+1. The telstar-review App is installed on the repo (no install → no webhook
+   → nothing fires).
+2. The PR author's `author_association` — external contributors (fork
+   passersby) are ignored on the webhook path.
+3. Draft PRs fire nothing until `ready_for_review`; bot-authored PRs are
    skipped.
-3. Secrets `TELSTAR_URL` + `TELSTAR_SHARED_SECRET` under Settings → Secrets
-   and variables → Actions.
-4. Onboarding/troubleshooting detail: `docs/onboarding.md` in the
+4. If the Actions caller is present: its `route` job notice saying
+   "telstar not configured" means the secrets are missing (expected on
+   fork PRs; fork PRs are never reviewed there).
+5. Onboarding/troubleshooting detail: `docs/onboarding.md` in the
    `GeneralD/telstar` repo.

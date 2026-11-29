@@ -6,7 +6,7 @@
 
 ## Vision (one line)
 
-A self-hosted Copilot-review relay: a GitHub Actions ping wakes a Cloudflare-hosted Devin (free `swe-2-1`, medium effort by default) running the owner's own review-specialized environment, which posts a rich PR review as `telstar-review[bot]`.
+A self-hosted Copilot-review relay: installing the GitHub App wakes a Cloudflare-hosted Devin (free `swe-2-1`, medium effort by default) via PR webhooks — running the owner's own review-specialized environment, which posts a rich PR review as `telstar-review[bot]`. An optional Actions caller remains for per-repo overrides.
 
 ## Boring tier
 

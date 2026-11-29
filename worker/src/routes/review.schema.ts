@@ -21,6 +21,13 @@ export const reviewRequestSchema = z.object({
   event: z.enum(["opened", "reopened", "synchronize", "ready_for_review", "command"]),
   command: z.enum(["review", "full-review", "describe"]).optional(),
   model: z.enum(FREE_MODELS).optional(),
+  // Webhook dedup keys — X-GitHub-Delivery GUID plus a hash of the signed
+  // payload body. The GUID sits outside the body HMAC, so a captured signed
+  // body replayed under a fresh GUID needs the fingerprint to catch it.
+  // Optional so the Actions caller needs no change; the DO only dedups
+  // when present.
+  delivery: z.string().min(1).max(80).optional(),
+  fingerprint: z.string().min(1).max(128).optional(),
 });
 
 export type ReviewRequest = z.infer<typeof reviewRequestSchema>;
