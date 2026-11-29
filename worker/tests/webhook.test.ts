@@ -276,24 +276,17 @@ describe("POST /webhook pull_request", () => {
     expect(jobs[0]?.name).toBe("jozobeer/thing#7");
   });
 
-  it("drops a delivery whose head the live PR has moved past", async () => {
-    // Out-of-order delivery: the payload's head is older than the live one
-    // the API resolves, so dispatching it would supersede newer work.
-    vi.mocked(fetch).mockImplementation(async (input: RequestInfo | URL) => {
-      if (String(input).endsWith("/pulls/7"))
-        return new Response(
-          JSON.stringify({
-            head: { sha: "aaaaaaaaaaaaaaaa" },
-            user: { login: "GeneralD", type: "User" },
-            draft: false,
-            state: "open",
-          }),
-        );
-      return new Response("unexpected", { status: 500 });
-    });
+  it("carries the signed-body fingerprint into the runner job", async () => {
+    // The delivery GUID is outside the body HMAC — the runner dedups on the
+    // payload's own hash so a captured body replayed under a fresh GUID
+    // still drops before it can bill a container.
     const res = await post("pull_request", prPayload());
-    expect(await res.json()).toMatchObject({ status: "ignored", reason: "stale head" });
-    expect(jobs).toHaveLength(0);
+    expect(res.status).toBe(202);
+    expect(jobs[0]?.body).toMatchObject({
+      delivery: "guid-1",
+      fingerprint: expect.any(String),
+    });
+    expect(String(jobs[0]?.body.fingerprint)).toHaveLength(64);
   });
 });
 

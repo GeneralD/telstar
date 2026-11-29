@@ -3,6 +3,7 @@ import { z } from "zod";
 import type { WebhookEnv } from "../middlewares/verify-webhook-signature";
 import telstarConfig from "../../../shared/telstar.json";
 import { getPr, GitHubApiError } from "../lib/github-app";
+import { sha256Hex } from "../lib/bytes";
 import { runnerName } from "./review.schema";
 
 // POST /webhook — after verifyWebhookSignature. Maps GitHub App deliveries
@@ -84,8 +85,11 @@ const issueCommentSchema = z.object({
   }),
 });
 
-const withDelivery = <T extends object>(req: T, delivery: string) =>
-  delivery ? { ...req, delivery } : req;
+const withDelivery = <T extends object>(req: T, delivery: string, fingerprint: string) => ({
+  ...req,
+  ...(delivery ? { delivery } : {}),
+  ...(fingerprint ? { fingerprint } : {}),
+});
 
 const dispatch = (c: Ctx, req: Parameters<typeof runnerName>[0]) =>
   c.env.REVIEW_RUNNER.getByName(runnerName(req)).fetch("https://review-runner/job", {
@@ -99,7 +103,7 @@ const relay = (res: Response) =>
     headers: { "content-type": res.headers.get("content-type") ?? "application/json" },
   });
 
-const onPullRequest = async (c: Ctx, payload: unknown, delivery: string) => {
+const onPullRequest = async (c: Ctx, payload: unknown, delivery: string, fingerprint: string) => {
   const repo = repoCoords(payload);
   const parsed = pullRequestSchema.safeParse(payload);
   if (!repo.success || !parsed.success) return c.json(ignored("unrecognized payload"), 200);
@@ -113,18 +117,9 @@ const onPullRequest = async (c: Ctx, payload: unknown, delivery: string) => {
     return c.json(ignored("author cannot spend"), 200);
   const { name: repoName, owner } = repo.data.repository;
   if (!authorAllowed(owner.login, pr.user.login)) return c.json(ignored("author policy"), 200);
-  // Deliveries can arrive out of order: an old payload's head must not
-  // supersede the job already running for a newer head. Resolve the live
-  // head (one installation-token mint + one GET, behind the gates above)
-  // and drop anything that no longer points at it.
-  const live = await getPr(c.env, owner.login, repoName, pr.number).catch((err) => {
-    if (!(err instanceof GitHubApiError)) throw err;
-    return null;
-  });
-  if (!live) return c.json({ error: "upstream" }, 502);
-  if (live.state !== "open") return c.json(ignored("pr closed"), 200);
-  if (live.head_sha.toLowerCase() !== pr.head.sha.toLowerCase())
-    return c.json(ignored("stale head"), 200);
+  // No live-head lookup here: route-level freshness is TOCTOU — the
+  // authoritative stale/draft check runs inside the runner's serialized
+  // admission, next to the supersede decision it protects.
   return relay(
     await dispatch(
       c,
@@ -137,12 +132,13 @@ const onPullRequest = async (c: Ctx, payload: unknown, delivery: string) => {
           event: parsed.data.action,
         },
         delivery,
+        fingerprint,
       ),
     ),
   );
 };
 
-const onIssueComment = async (c: Ctx, payload: unknown, delivery: string) => {
+const onIssueComment = async (c: Ctx, payload: unknown, delivery: string, fingerprint: string) => {
   const repo = repoCoords(payload);
   const parsed = issueCommentSchema.safeParse(payload);
   if (!repo.success || !parsed.success) return c.json(ignored("unrecognized payload"), 200);
@@ -178,26 +174,31 @@ const onIssueComment = async (c: Ctx, payload: unknown, delivery: string) => {
           command,
         },
         delivery,
+        fingerprint,
       ),
     ),
   );
 };
 
-export const postWebhook = (c: Ctx): Response | Promise<Response> => {
+export const postWebhook = async (c: Ctx): Promise<Response> => {
   const event = c.req.header("X-GitHub-Event") ?? "";
   const delivery = c.req.header("X-GitHub-Delivery") ?? "";
   // The signature middleware already read the stream; it hands the verified
   // bytes over via context vars.
   const raw = c.get("webhookRawBody");
   if (!raw) return c.json({ error: "internal" }, 500);
+  const text = new TextDecoder().decode(raw);
+  // The delivery GUID is outside the body HMAC — dedup the signed bytes
+  // themselves so a captured body replayed under a fresh GUID still drops.
+  const fingerprint = await sha256Hex(text);
   let payload: unknown;
   try {
-    payload = JSON.parse(new TextDecoder().decode(raw));
+    payload = JSON.parse(text);
   } catch {
     return c.json(ignored("malformed json"), 200);
   }
-  if (event === "pull_request") return onPullRequest(c, payload, delivery);
-  if (event === "issue_comment") return onIssueComment(c, payload, delivery);
+  if (event === "pull_request") return onPullRequest(c, payload, delivery, fingerprint);
+  if (event === "issue_comment") return onIssueComment(c, payload, delivery, fingerprint);
   // ping, installation*, everything else the App may subscribe to later.
   return c.json(ignored(`event ${event || "unknown"}`), 200);
 };

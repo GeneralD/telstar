@@ -45,8 +45,16 @@ is a telstar commit + deploy, never a consumer-side file.
   `X-Hub-Signature-256` before parsing; dropped events answer
   `200 {status:"ignored"}` so GitHub does not retry them.
 - **Duplicate deliveries and same-head re-triggers are deduped** in the
-  per-PR runner (`duplicate-delivery`, `already-reviewed`) — a GitHub retry
-  or a `synchronize` on an unchanged head never starts a second container.
+  per-PR runner (`duplicate-delivery`, `already-reviewed`) — a redelivery or
+  a `synchronize` on an unchanged head never starts a second container. The
+  delivery GUID lives outside the body HMAC, so the runner dedups the signed
+  payload's fingerprint too: a captured body replayed under a fresh GUID
+  still drops.
+- **Freshness is checked at serialized admission.** The runner resolves the
+  live PR before accepting a job — a delayed or out-of-order delivery whose
+  head the PR has moved past (`stale head`), that was closed, or that went
+  draft is dropped next to the supersede decision it protects, so it cannot
+  displace a newer job.
 - **Drafts:** `opened`/`synchronize` on a draft fire nothing;
   `ready_for_review` does. Comment commands on a draft PR do fire — an
   explicit command is explicit.
