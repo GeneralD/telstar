@@ -1,10 +1,8 @@
-# Deploys the Worker on every main push — the gate job in ci.yml runs first
-# on the same push, so a red gate can be fixed before this lands, but the
-# deploy itself does not wait on it (gate is the merge-time gate, not a
-# deploy-time one). CLOUDFLARE_API_TOKEN is a repo secret scoped to
-# Workers Scripts/Containers edit on the pinned account in wrangler.jsonc;
-# fork pushes never see it, and it stays a no-op for them anyway because
-# main is the only trigger.
+# Deploys the Worker on every main push. The gate runs inside this job —
+# merge-time CI alone cannot guarantee it, since nothing forces a commit
+# to arrive via a checked PR. CLOUDFLARE_API_TOKEN is a repo secret scoped
+# to Workers Scripts:Edit + Workers Containers:Edit on the account pinned
+# in wrangler.jsonc; fork pushes never see it, and main is the only trigger.
 name: deploy
 
 on:
@@ -28,6 +26,10 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
+      # The gate is re-run here, not just trusted from merge time: nothing
+      # forces a commit to arrive via a CI-checked PR, and this job is what
+      # makes a bad direct push a production outage instead of a red badge.
+      - run: scripts/gate --run
       - run: npx wrangler deploy
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
