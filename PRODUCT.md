@@ -89,7 +89,7 @@ error handling, empty/loading state, boundary values, logging (to the `/done`/st
 ## Distribution
 
 - Consumers: copy `examples/consumer-repo/` contents → set `TELSTAR_SHARED_SECRET` → PRs get reviewed. Or `uses: GeneralD/telstar/.github/workflows/review.yml@v1` directly.
-- Deploy: `wrangler deploy` documented; needs Workers Paid + scoped `CLOUDFLARE_API_TOKEN` (scopes: Workers Scripts:Edit + **Containers:Edit** — the template omits Containers:Edit, a real gotcha; the pinned `account_id` in wrangler.jsonc removes the need for Account Settings:Read, verified by `wrangler deploy --dry-run`).
+- Deploy: `wrangler deploy` documented; needs Workers Paid + scoped `CLOUDFLARE_API_TOKEN` (scopes: Workers Scripts:Edit + **Containers:Edit** — the template omits Containers:Edit, a real gotcha; the pinned `account_id` in wrangler.jsonc removes the need for Account Settings:Read, verified by an actual `wrangler deploy`).
 - Releases: semver tags `v*.*.*`; reusable workflow is pinned by tag/SHA + version comment (supply-chain spec).
 - README: hero, 3-step quickstart, Limits (private-repo minutes parity caveat, in plain words).
 
