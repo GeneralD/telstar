@@ -1,7 +1,6 @@
 import type { Context } from "hono";
 import { z } from "zod";
 import type { WebhookEnv } from "../middlewares/verify-webhook-signature";
-import telstarConfig from "../../../shared/telstar.json";
 import { getPr, GitHubApiError } from "../lib/github-app";
 import { sha256Hex } from "../lib/bytes";
 import { runnerName } from "./review.schema";
@@ -25,21 +24,44 @@ const commandOf = (body: string): "review" | "full-review" | null => {
   return null;
 };
 
-// Per-owner author policy from shared/telstar.json — worker-side config, so
-// no file lands in consumer repos. An owner absent from the map reviews
-// every PR author; a listed owner reviews only the named logins. A real Map
-// keyed by lowercased owner: a plain object would let owner names collide
-// with Object.prototype (a repo under `constructor` would 500), and a
-// mixed-case config key would silently fail open.
-const OWNERS = new Map(
-  Object.entries(telstarConfig.owners as Record<string, { authors: string[] }>).map(
-    ([k, v]) => [k.toLowerCase(), v.authors.map((a) => a.toLowerCase())] as const,
-  ),
-);
-const authorAllowed = (owner: string, author: string): boolean => {
-  const policy = OWNERS.get(owner.toLowerCase());
-  if (!policy) return true;
-  return policy.includes(author.toLowerCase());
+// Per-owner author policy from the TELSTAR_OWNER_POLICY secret (JSON) —
+// deployment data, so it must not live in the repo: owner names are
+// deployment facts, and a checked-in map would both leak them and break
+// every OSS clone until edited. Absent env → allow all, which stays the
+// right default for a private app (an install is itself authorization).
+// "unlisted": "deny" is the setting for a PUBLIC app: any account can
+// install one, and signed events from foreign repos would otherwise
+// dispatch billed containers.
+const ownerPolicySchema = z.object({
+  owners: z.record(z.string(), z.object({ authors: z.array(z.string()) })).default({}),
+  unlisted: z.enum(["allow", "deny"]).default("allow"),
+});
+
+const ownerPolicy = (c: Ctx) => {
+  const raw = c.env.TELSTAR_OWNER_POLICY;
+  if (!raw) return { owners: new Map<string, Set<string>>(), unlisted: "allow" as const };
+  try {
+    const parsed = ownerPolicySchema.parse(JSON.parse(raw));
+    return {
+      owners: new Map(
+        Object.entries(parsed.owners).map(
+          ([k, v]) => [k.toLowerCase(), new Set(v.authors.map((a) => a.toLowerCase()))] as const,
+        ),
+      ),
+      unlisted: parsed.unlisted,
+    };
+  } catch {
+    // Fail closed: a malformed policy is a deploy bug, and dropping every
+    // dispatch is the cheap direction to be wrong in.
+    return { owners: new Map<string, Set<string>>(), unlisted: "deny" as const };
+  }
+};
+
+const authorAllowed = (c: Ctx, owner: string, author: string): boolean => {
+  const { owners, unlisted } = ownerPolicy(c);
+  const authors = owners.get(owner.toLowerCase());
+  if (!authors) return unlisted === "allow";
+  return authors.has("*") || authors.has(author.toLowerCase());
 };
 
 // Command spend gate: the webhook signature proves the comment came from
@@ -116,7 +138,7 @@ const onPullRequest = async (c: Ctx, payload: unknown, delivery: string, fingerp
   if (!SPENDERS.has(pr.author_association))
     return c.json(ignored("author cannot spend"), 200);
   const { name: repoName, owner } = repo.data.repository;
-  if (!authorAllowed(owner.login, pr.user.login)) return c.json(ignored("author policy"), 200);
+  if (!authorAllowed(c, owner.login, pr.user.login)) return c.json(ignored("author policy"), 200);
   // No live-head lookup here: route-level freshness is TOCTOU — the
   // authoritative stale/draft check runs inside the runner's serialized
   // admission, next to the supersede decision it protects.
@@ -160,7 +182,7 @@ const onIssueComment = async (c: Ctx, payload: unknown, delivery: string, finger
   if (!pr) return c.json({ error: "upstream" }, 502);
   if (pr.state !== "open") return c.json(ignored("pr closed"), 200);
   if (pr.author_type === "Bot") return c.json(ignored("bot"), 200);
-  if (!authorAllowed(owner.login, pr.author)) return c.json(ignored("author policy"), 200);
+  if (!authorAllowed(c, owner.login, pr.author)) return c.json(ignored("author policy"), 200);
   return relay(
     await dispatch(
       c,

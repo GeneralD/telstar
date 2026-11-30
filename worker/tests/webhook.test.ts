@@ -34,9 +34,21 @@ const env = {
   TELSTAR_WEBHOOK_SECRET: SECRET,
   TELSTAR_GH_PAT: "pat-token",
   REVIEW_RUNNER: fakeRunner,
+  TELSTAR_OWNER_POLICY: JSON.stringify({
+    owners: {
+      GeneralD: { authors: ["*"] },
+      jozobeer: { authors: ["GeneralD"] },
+    },
+    unlisted: "deny",
+  }),
 };
 
-const post = async (event: string, payload: unknown, delivery = "guid-1") => {
+const post = async (
+  event: string,
+  payload: unknown,
+  delivery = "guid-1",
+  envOver: Record<string, unknown> = {},
+) => {
   const body = JSON.stringify(payload);
   return app.fetch(
     new Request("https://telstar.test/webhook", {
@@ -48,7 +60,7 @@ const post = async (event: string, payload: unknown, delivery = "guid-1") => {
       },
       body,
     }),
-    env,
+    { ...env, ...envOver },
   );
 };
 
@@ -274,6 +286,40 @@ describe("POST /webhook pull_request", () => {
     const res = await post("pull_request", payload);
     expect(res.status).toBe(202);
     expect(jobs[0]?.name).toBe("jozobeer/thing#7");
+  });
+
+  it("drops unlisted owners when unlisted=deny", async () => {
+    // The public-app gate: any account can install a public app, and signed
+    // events from foreign repos must never reach a billed container.
+    const payload = {
+      ...prPayload(),
+      repository: { name: "thing", owner: { login: "stranger" } },
+    };
+    const res = await post("pull_request", payload);
+    expect(await res.json()).toMatchObject({ status: "ignored", reason: "author policy" });
+    expect(jobs).toHaveLength(0);
+  });
+
+  it("allows all owners when no policy is configured", async () => {
+    // The OSS-clone default: a private app's installs are themselves
+    // authorization, so an absent policy reviews any owner.
+    const payload = {
+      ...prPayload(),
+      repository: { name: "thing", owner: { login: "stranger" } },
+    };
+    const res = await post("pull_request", payload, "guid-nopolicy", {
+      TELSTAR_OWNER_POLICY: undefined,
+    });
+    expect(res.status).toBe(202);
+    expect(jobs[0]?.name).toBe("stranger/thing#7");
+  });
+
+  it("fails closed on a malformed policy", async () => {
+    const res = await post("pull_request", prPayload(), "guid-badjson", {
+      TELSTAR_OWNER_POLICY: "{not json",
+    });
+    expect(await res.json()).toMatchObject({ status: "ignored", reason: "author policy" });
+    expect(jobs).toHaveLength(0);
   });
 
   it("carries the signed-body fingerprint into the runner job", async () => {

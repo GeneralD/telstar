@@ -17,6 +17,11 @@ export const envSchema = z.object({
   TELSTAR_APP_PRIVATE_KEY: z.string().min(1).optional(),
   // Q2 fallback until the GitHub App exists — never both-primary.
   TELSTAR_GH_PAT: z.string().min(1).optional(),
+  // Per-owner author policy as JSON — deployment data, kept out of the repo.
+  // `{"owners": {"<owner>": {"authors": ["*"] | ["<login>", ...]}},
+  //   "unlisted": "deny"}`; absent allows all (right default for a private
+  // app, where an install is itself authorization).
+  TELSTAR_OWNER_POLICY: z.string().min(1).optional(),
   // Model is config, not spec (PRODUCT house style).
   DEVIN_MODEL: z.string().min(1).optional(),
 });
