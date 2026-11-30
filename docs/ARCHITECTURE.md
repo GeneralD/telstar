@@ -85,5 +85,6 @@ graph LR
 ### `.github/workflows`
 
 - `.github/workflows/ci.yml`
+- `.github/workflows/deploy.yml`
 - `.github/workflows/telstar-review.yml`
 - `.github/workflows/telstar-self.yml`
