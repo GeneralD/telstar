@@ -57,11 +57,13 @@ const ownerPolicy = (c: Ctx) => {
       ),
       unlisted: parsed.unlisted,
     };
-  } catch (e) {
+  } catch {
     // Fail closed: a malformed policy is a deploy bug, and dropping every
     // dispatch is the cheap direction to be wrong in. Warn so the outage
-    // (reviews silently never arriving) is visible in observability.
-    console.warn(`telstar: TELSTAR_OWNER_POLICY malformed (${String(e)}) — denying all dispatches`);
+    // (reviews silently never arriving) is visible in observability — a
+    // static message only, since a zod path can carry owner names out of
+    // the deployment policy into Worker logs.
+    console.warn("telstar: TELSTAR_OWNER_POLICY malformed — denying all dispatches");
     return { owners: new Map<string, Set<string>>(), unlisted: "deny" as const };
   }
 };
