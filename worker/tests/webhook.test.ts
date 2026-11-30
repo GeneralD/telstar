@@ -324,10 +324,11 @@ describe("POST /webhook pull_request", () => {
     });
     expect(await res.json()).toMatchObject({ status: "ignored", reason: "author policy" });
     expect(jobs).toHaveLength(0);
-    expect(warn).toHaveBeenCalledWith(
-      "telstar: TELSTAR_OWNER_POLICY malformed — denying all dispatches",
-    );
-    expect(warn.mock.calls[0]).toHaveLength(1);
+    // Every recorded call, not just the first — a second warn carrying an
+    // err argument would slip past toHaveBeenCalledWith's any-call match.
+    expect(warn.mock.calls).toEqual([
+      ["telstar: TELSTAR_OWNER_POLICY malformed — denying all dispatches"],
+    ]);
     warn.mockRestore();
   });
 
