@@ -1,0 +1,49 @@
+# Deploys the Worker on every main push. Two jobs on purpose: `gate` re-runs
+# the full check (merge-time CI alone cannot guarantee it — nothing forces a
+# commit to arrive via a checked PR) and `deploy` only runs after it passes.
+# Job-level isolation keeps repo-controlled code (tests, npm scripts) away
+# from CLOUDFLARE_API_TOKEN: the token never leaves the deploy job, and the
+# deploy job installs dependencies with --ignore-scripts so package code
+# cannot run where the token is set. The token is a repo secret scoped to
+# Workers Scripts:Edit + Workers Containers:Edit on the account pinned in
+# wrangler.jsonc; fork pushes never see it, and main is the only trigger.
+name: deploy
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  gate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: npm
+      # scripts/gate runs shellcheck/bats only when they exist, so install
+      # them explicitly or the runner silently skips part of the contract.
+      - run: sudo apt-get update && sudo apt-get install -y bats shellcheck
+      - run: npm ci
+      - run: scripts/gate --run
+  deploy:
+    needs: gate
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - run: npx wrangler deploy
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
