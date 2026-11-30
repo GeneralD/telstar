@@ -95,7 +95,7 @@ error handling, empty/loading state, boundary values, logging (to the `/done`/st
 
 ## External services
 
-- Cloudflare: Workers Paid **status unconfirmed** → `Q1` (provisional: use; deploy blocked until auth). Credentials: `wrangler login`/API token — user action or existing login state; never pasted into the repo.
+- Cloudflare: Workers Paid contracted (Q1 resolved) — `wrangler deploy` verified end-to-end on the account pinned in `wrangler.jsonc`. Credentials: `wrangler login`/API token — user action or existing login state; never pasted into the repo.
 - GitHub App `telstar-review[bot]`: registration is a user action → `Q2` (provisional: create it; until then a PAT fallback path exists in code, feature-flagged).
 - `TELSTAR_SHARED_SECRET`: generated at deploy; per-consumer-repo Actions secret.
 - Devin: `credentials.toml` content → `wrangler secret put DEVIN_CREDENTIALS_TOML` at deploy.

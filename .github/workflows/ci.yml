@@ -13,5 +13,8 @@ jobs:
         with:
           node-version: 24
           cache: npm
+      # scripts/gate runs shellcheck/bats only when they exist, so install
+      # them explicitly or the runner silently skips part of the contract.
+      - run: sudo apt-get update && sudo apt-get install -y bats shellcheck
       - run: npm ci
       - run: scripts/gate --run
