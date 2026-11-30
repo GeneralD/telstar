@@ -322,6 +322,20 @@ describe("POST /webhook pull_request", () => {
     expect(jobs).toHaveLength(0);
   });
 
+  it("fails closed on a typo'd policy key", async () => {
+    // zod strips unknown keys; without .strict() "unllisted" would parse
+    // fine and silently restore unlisted=allow — the public-app hole.
+    const typo = JSON.stringify({
+      owners: { GeneralD: { authors: ["*"] } },
+      unllisted: "deny",
+    });
+    const res = await post("pull_request", prPayload(), "guid-typo", {
+      TELSTAR_OWNER_POLICY: typo,
+    });
+    expect(await res.json()).toMatchObject({ status: "ignored", reason: "author policy" });
+    expect(jobs).toHaveLength(0);
+  });
+
   it("carries the signed-body fingerprint into the runner job", async () => {
     // The delivery GUID is outside the body HMAC — the runner dedups on the
     // payload's own hash so a captured body replayed under a fresh GUID

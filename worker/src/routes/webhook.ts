@@ -32,10 +32,17 @@ const commandOf = (body: string): "review" | "full-review" | null => {
 // "unlisted": "deny" is the setting for a PUBLIC app: any account can
 // install one, and signed events from foreign repos would otherwise
 // dispatch billed containers.
-const ownerPolicySchema = z.object({
-  owners: z.record(z.string(), z.object({ authors: z.array(z.string()) })).default({}),
-  unlisted: z.enum(["allow", "deny"]).default("allow"),
-});
+// .strict() matters: without it a typo'd top-level key ("unllisted") is
+// stripped and unlisted silently defaults to "allow", disabling the
+// deny-by-default gate a public app depends on.
+const ownerPolicySchema = z
+  .object({
+    owners: z
+      .record(z.string(), z.object({ authors: z.array(z.string()) }).strict())
+      .default({}),
+    unlisted: z.enum(["allow", "deny"]).default("allow"),
+  })
+  .strict();
 
 const ownerPolicy = (c: Ctx) => {
   const raw = c.env.TELSTAR_OWNER_POLICY;
@@ -50,9 +57,11 @@ const ownerPolicy = (c: Ctx) => {
       ),
       unlisted: parsed.unlisted,
     };
-  } catch {
+  } catch (e) {
     // Fail closed: a malformed policy is a deploy bug, and dropping every
-    // dispatch is the cheap direction to be wrong in.
+    // dispatch is the cheap direction to be wrong in. Warn so the outage
+    // (reviews silently never arriving) is visible in observability.
+    console.warn(`telstar: TELSTAR_OWNER_POLICY malformed (${String(e)}) — denying all dispatches`);
     return { owners: new Map<string, Set<string>>(), unlisted: "deny" as const };
   }
 };
