@@ -26,16 +26,23 @@ no secrets — lands in the consumer repo.
 
 ## Repo policy lives worker-side
 
-`shared/telstar.json` carries an `owners` map, keyed by repo-owner login:
+The `TELSTAR_OWNER_POLICY` secret carries an `owners` map keyed by
+repo-owner login — a `wrangler secret`, not a repo file, because owner names
+are deployment facts:
 
 ```jsonc
-"owners": { "jozobeer": { "authors": ["GeneralD"] } }
+{"owners": {"myorg": {"authors": ["alice"]}, "me": {"authors": ["*"]}},
+ "unlisted": "deny"}
 ```
 
-An unlisted owner reviews every PR author; a listed owner reviews only PRs
-authored by the named logins — the org case where the App is installed
-org-wide but only one member's PRs should trigger reviews. Changing the map
-is a telstar commit + deploy, never a consumer-side file.
+A listed owner reviews only PRs authored by the named logins — the org case
+where the App is installed org-wide but only one member's PRs should trigger
+reviews (`"*"` allows every author). `"unlisted": "deny"` drops events from
+owners absent from the map entirely — required when the App is public, since
+any account can install one. An unset secret allows all owners, which is the
+right default for a private app (an install is itself authorization) and for
+OSS clones running their own instance. Changing the policy is a secret
+update + redeploy, never a consumer-side file.
 
 ## Behavior worth knowing before it surprises you
 

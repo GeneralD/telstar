@@ -6,8 +6,5 @@
     "swe-2-1-high",
     "swe-2-1-xhigh",
     "swe-2-1-max"
-  ],
-  "owners": {
-    "jozobeer": { "authors": ["GeneralD"] }
-  }
+  ]
 }
