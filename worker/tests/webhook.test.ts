@@ -315,11 +315,20 @@ describe("POST /webhook pull_request", () => {
   });
 
   it("fails closed on a malformed policy", async () => {
+    // The warn must stay a single static string — a zod path interpolated
+    // in, or an err argument appended, serializes owner names from the
+    // deployment policy into Worker logs. Pin the exact call shape.
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     const res = await post("pull_request", prPayload(), "guid-badjson", {
       TELSTAR_OWNER_POLICY: "{not json",
     });
     expect(await res.json()).toMatchObject({ status: "ignored", reason: "author policy" });
     expect(jobs).toHaveLength(0);
+    expect(warn).toHaveBeenCalledWith(
+      "telstar: TELSTAR_OWNER_POLICY malformed — denying all dispatches",
+    );
+    expect(warn.mock.calls[0]).toHaveLength(1);
+    warn.mockRestore();
   });
 
   it("fails closed on a typo'd policy key", async () => {
