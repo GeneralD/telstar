@@ -17,6 +17,10 @@ RUN arch="$(dpkg --print-architecture)" \
     && curl -sSfL "https://github.com/cli/cli/releases/download/v${GH_VERSION}/gh_${GH_VERSION}_linux_${arch}.tar.gz" \
       | tar -xz -C /usr/local/bin --strip-components=2 "gh_${GH_VERSION}_linux_${arch}/bin/gh" \
     && gh --version
+# gh repo clone scopes its credential helper to the clone itself; every later
+# git call (pull/N/head fetch, devin's own git) needs it system-wide. The
+# helper reads GH_TOKEN per call, so no secret lands in this layer.
+RUN git config --system credential.https://github.com.helper '!gh auth git-credential'
 COPY --from=devin /usr/local/lib/node_modules /usr/local/lib/node_modules
 # npm's /usr/local/bin/devin is a symlink to bin/devin.js inside the package;
 # COPY --from dereferences it and the launcher then can't resolve its sibling
