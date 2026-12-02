@@ -389,12 +389,17 @@ export class ReviewRunnerCore {
       for await (const event of ndjsonLines(res.body)) {
         const e = event as {
           type?: string;
+          ts?: number;
           exit_code?: number | null;
           review_url?: string | null;
           error?: string | null;
         };
         if (e.type === "heartbeat") {
-          const progress = await this.touch(rec);
+          // Progress is the heartbeat's payload — the listener advances it
+          // only on real devin output. Receipt time would make the staleness
+          // cutoff un-fireable: the stream is timer-driven, so a hung devin
+          // would read as permanent progress and burn the full ceiling.
+          const progress = await this.touch(rec, typeof e.ts === "number" ? e.ts : undefined);
           if (!progress) return; // superseded or finalized elsewhere
           if (Date.now() - lastRenew > INACTIVITY_MS / 2) {
             await ignored(container.setInactivityTimeout(INACTIVITY_MS));
@@ -419,10 +424,12 @@ export class ReviewRunnerCore {
   }
 
   // Records live progress unless the job was superseded/finalized elsewhere.
-  private async touch(rec: JobRecord): Promise<boolean> {
+  // The stamp only moves forward — a heartbeat older than what /status
+  // already told the alarm carries no information.
+  private async touch(rec: JobRecord, at?: number): Promise<boolean> {
     const current = await this.ctx.storage.get<JobRecord>("job");
     if (!current || current.jobId !== rec.jobId || current.state !== "running") return false;
-    current.lastProgressAt = Date.now();
+    current.lastProgressAt = Math.max(at ?? Date.now(), current.lastProgressAt);
     await this.ctx.storage.put("job", current);
     return true;
   }
