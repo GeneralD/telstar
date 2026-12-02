@@ -34,5 +34,9 @@ export type ReviewRequest = z.infer<typeof reviewRequestSchema>;
 
 // Named-DO single-flight key: one instance per PR. New SHA on the same PR
 // lands in the same DO, which serializes/rejects per the job contract (Q4).
+// The v2 prefix abandons v1 DOs wholesale: a DO wedged inside the pre-v2
+// acceptJob (slow work serialized in blockConcurrencyWhile) stays wedged
+// after deploy, and no new code can unstick it from outside — a fresh name
+// is the only guaranteed recovery. Idle v1 DOs cost nothing.
 export const runnerName = ({ owner, repo, pr_number }: ReviewRequest) =>
-  `${owner}/${repo}#${pr_number}`;
+  `v2/${owner}/${repo}#${pr_number}`;

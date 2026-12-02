@@ -98,7 +98,7 @@ describe("POST /review signature gate", () => {
     const res = await post(VALID);
     expect(res.status).toBe(202);
     expect(await res.json()).toMatchObject({ status: "started" });
-    expect(lastRunnerName).toBe("GeneralD/telstar#1");
+    expect(lastRunnerName).toBe("v2/GeneralD/telstar#1");
   });
 });
 
