@@ -89,7 +89,7 @@ const validateJob = (v) => {
 
 const sanitize = (s) => s.replace(/[^A-Za-z0-9._-]+/g, "--");
 
-const run = (argv, { cwd, timeoutMs }) =>
+const run = (argv, { cwd, timeoutMs, onData }) =>
   new Promise((resolve) => {
     const child = spawn(argv[0], argv.slice(1), { cwd });
     let out = "";
@@ -98,11 +98,13 @@ const run = (argv, { cwd, timeoutMs }) =>
       const s = d.toString();
       process.stdout.write(s);
       out += s;
+      onData?.();
     });
     child.stderr.on("data", (d) => {
       const s = d.toString();
       process.stderr.write(s);
       err += s;
+      onData?.();
     });
     const killer = setTimeout(() => child.kill("SIGKILL"), timeoutMs);
     child.on("close", (code, signal) => {
@@ -115,20 +117,21 @@ const run = (argv, { cwd, timeoutMs }) =>
     });
   });
 
-const must = async (argv, cwd, label) => {
-  const r = await run(argv, { cwd, timeoutMs: GIT_TIMEOUT_MS });
+const must = async (argv, cwd, label, onData) => {
+  const r = await run(argv, { cwd, timeoutMs: GIT_TIMEOUT_MS, onData });
   if (r.code !== 0) throw new Error(`${label} failed (${r.code}): ${r.err.trim().slice(0, 400)}`);
   return r.out.trim();
 };
 
 // Checkout pins to the PR head: pull/N/head resolves fork heads too, and the
 // rev-parse guard proves the worktree IS head_sha — no confused-deputy.
-const checkout = async (job, workdir) => {
+const checkout = async (job, workdir, onData) => {
   mkdirSync(workdir, { recursive: true });
   await must(
     ["gh", "repo", "clone", `${job.owner}/${job.repo}`, workdir, "--", "--depth=1"],
     workdir,
     "clone",
+    onData,
   );
   // refs/pull/N/head replicates asynchronously across GitHub's backends —
   // a trigger seconds after PR creation can hit a replica that lacks the
@@ -138,8 +141,9 @@ const checkout = async (job, workdir) => {
     ["git", "fetch", "--depth=1", "origin", `pull/${job.pr_number}/head`],
     workdir,
     "fetch pr head",
+    onData,
   ), { retryOn: (e) => REF_MISSING.test(e.message) });
-  await must(["git", "checkout", "--detach", "FETCH_HEAD"], workdir, "checkout");
+  await must(["git", "checkout", "--detach", "FETCH_HEAD"], workdir, "checkout", onData);
   const head = (await must(["git", "rev-parse", "HEAD"], workdir, "rev-parse")).toLowerCase();
   if (!head.startsWith(job.head_sha.toLowerCase()))
     throw new Error(`checkout mismatch: wanted ${job.head_sha}, got ${head}`);
@@ -154,7 +158,10 @@ const extractUrl = (text) =>
 const runJob = async (job, current) => {
   const workdir = join(WORK_ROOT, sanitize(`${job.owner}--${job.repo}--${job.pr_number}`));
   rmSync(workdir, { recursive: true, force: true });
-  await checkout(job, workdir);
+  const progress = () => {
+    current.last_progress_at = Date.now();
+  };
+  await checkout(job, workdir, progress);
   const promptPath = join(WORK_ROOT, `prompt-${sanitize(job.job_id)}.md`);
   const prompt = buildPrompt(job, workdir, { promptFile: PROMPT_FILE, botLogin: BOT_LOGIN });
   writeFileSync(promptPath, prompt, { mode: 0o600 }); // kept for post-mortem
@@ -169,7 +176,10 @@ const runJob = async (job, current) => {
     ...modelArgs(job, DEVIN_MODEL),
     ...DEVIN_EXTRA_ARGS,
   ];
-  const r = await run(argv, { cwd: workdir, timeoutMs: JOB_TIMEOUT_MS });
+  // Progress is devin's output activity, NOT a timer — a hung process must
+  // read as stale (the DO aborts after 10m silent) instead of burning the
+  // full 50m ceiling behind unconditional heartbeats.
+  const r = await run(argv, { cwd: workdir, timeoutMs: JOB_TIMEOUT_MS, onData: progress });
   current.tail = r.out.slice(-65536);
   return { code: r.code ?? -1, url: extractUrl(r.out) };
 };
@@ -204,9 +214,12 @@ const startJob = async (job, res) => {
   // If the DO (or its eviction) drops the stream, the job still runs to
   // completion and stays answerable via /status — 'close' is not an abort.
   send({ type: "accepted", job_id: job.job_id });
+  // The heartbeat stream stays timer-driven (it proves the listener is
+  // alive and keeps the stream hot) but the ts it carries only advances on
+  // real devin output — silence reads as silence in both the stream and
+  // /status, so the DO's staleness cutoff can finally fire.
   const heartbeat = setInterval(() => {
     if (current?.state === "running") {
-      current.last_progress_at = Date.now();
       send({ type: "heartbeat", ts: current.last_progress_at });
     }
   }, HEARTBEAT_MS);
