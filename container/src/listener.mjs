@@ -15,6 +15,7 @@ import { createServer } from "node:http";
 import { join } from "node:path";
 
 import { modelArgs } from "./argv.mjs";
+import { withRetry, REF_MISSING } from "./retry.mjs";
 import { loadModels } from "./config.mjs";
 import { buildPrompt } from "./prompt.mjs";
 
@@ -129,11 +130,15 @@ const checkout = async (job, workdir) => {
     workdir,
     "clone",
   );
-  await must(
+  // refs/pull/N/head replicates asynchronously across GitHub's backends —
+  // a trigger seconds after PR creation can hit a replica that lacks the
+  // ref. Only that specific miss is transient; auth/ownership failures are
+  // deterministic and fail immediately.
+  await withRetry(() => must(
     ["git", "fetch", "--depth=1", "origin", `pull/${job.pr_number}/head`],
     workdir,
     "fetch pr head",
-  );
+  ), { retryOn: (e) => REF_MISSING.test(e.message) });
   await must(["git", "checkout", "--detach", "FETCH_HEAD"], workdir, "checkout");
   const head = (await must(["git", "rev-parse", "HEAD"], workdir, "rev-parse")).toLowerCase();
   if (!head.startsWith(job.head_sha.toLowerCase()))

@@ -11,6 +11,16 @@
 // container deadline while the DO is up, and a persistent storage alarm
 // re-wakes an evicted DO which reconciles via GET /status. Hard ceiling:
 // MAX_REVIEW_MS stays under the 1h installation-token lifetime.
+//
+// Record-first lifecycle (post-mortem of the silent-stuck jobs): accepting a
+// job does ONLY fast, bounded work — validate, dedup, write the job record —
+// and returns. The container boot (mint, start, waitReady) runs in the
+// background and is supervised by the alarm like everything else. Three
+// properties follow: nothing slow ever sits inside blockConcurrencyWhile
+// (a wedged boot can no longer serialize every later trigger behind itself),
+// the record exists before any fallible operation (so the alarm always has
+// something to time out and fail loudly), and every terminal failure posts
+// its PR comment awaited — fire-and-forget notes die with the invocation.
 import type { Env } from "./env";
 import { getPr, GitHubApiError, postPrComment, tokenForRepo } from "./lib/github-app";
 import { sha256Hex } from "./lib/bytes";
@@ -48,7 +58,7 @@ export interface RunnerCtx {
 type JobRecord = {
   jobId: string;
   req: ReviewRequest;
-  state: "running" | "done" | "failed";
+  state: "booting" | "running" | "done" | "failed";
   startedAt: number;
   lastProgressAt: number;
   finishedAt: number | null;
@@ -73,6 +83,8 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const badge = (body: string) =>
   `![agent](https://img.shields.io/badge/agent-telstar-5C5CF0)\n\n${body}`;
 
+const active = (rec: JobRecord) => rec.state === "booting" || rec.state === "running";
+
 // Deliberate silence: renewal and cleanup calls whose failure is already
 // covered — the staleness cutoff, the next alarm, or monitor() owns the
 // verdict. Logging them adds noise, not signal.
@@ -83,9 +95,14 @@ const ignored = (p: Promise<unknown>): Promise<void> =>
   );
 
 export class ReviewRunnerCore {
-  // Bumps on every deliberate destroy so a monitor attached to an older
-  // container generation can't finish a newer job's record.
+  // Bumps on every deliberate destroy so a monitor or boot attached to an
+  // older container generation can't finish a newer job's record.
   private generation = 0;
+
+  // The boot currently in flight on this isolate, by job id. Instance state
+  // does not survive eviction — a fresh isolate reads null and the alarm
+  // restarts the boot, which is exactly the recovery we want.
+  private bootInFlight: string | null = null;
 
   constructor(
     private readonly ctx: RunnerCtx,
@@ -94,11 +111,13 @@ export class ReviewRunnerCore {
     const container = ctx.container;
     if (container?.running) {
       // DO restarted while its container lives (eviction recovery): re-attach
-      // exit observation and make sure the keepalive alarm is armed.
+      // exit observation and make sure the keepalive alarm is armed. A
+      // booting-phase record needs no boot restart here — the alarm owns
+      // that decision (bootInFlight is null on this isolate by construction).
       void ctx.blockConcurrencyWhile(async () => {
         const rec = await ctx.storage.get<JobRecord>("job");
-        if (rec?.state !== "running") return;
-        this.observeExit(rec.jobId);
+        if (!rec || !active(rec)) return;
+        if (rec.state === "running") this.observeExit(rec.jobId);
         await ignored(container.setInactivityTimeout(INACTIVITY_MS));
         await ctx.storage.setAlarm(Date.now() + ALARM_MS);
       });
@@ -120,28 +139,36 @@ export class ReviewRunnerCore {
   // eviction — storage is the source of truth, /status is the container's.
   async alarm(): Promise<void> {
     const rec = await this.ctx.storage.get<JobRecord>("job");
-    if (!rec || rec.state !== "running") {
+    if (!rec || !active(rec)) {
       await this.ctx.storage.deleteAlarm();
       return;
     }
-    const container = this.ctx.container;
-    if (!container?.running) {
-      await this.finish(rec, { exitCode: -1, reason: "container exited mid-review" });
-      return;
-    }
-    const status = await this.pollStatus(container);
-    if (status) {
-      const fresh = status.lastProgressAt && status.lastProgressAt > rec.lastProgressAt;
-      if (status.done) {
-        await this.finish(rec, status.done);
+    const now = Date.now();
+    if (rec.state === "booting") {
+      // A boot in flight is bounded by its own timeouts; a booting record
+      // with NO boot in flight means the isolate died mid-boot — restart it.
+      // Staleness and the ceiling below still apply, so a boot that never
+      // converges fails loudly instead of hanging silent forever.
+      if (this.bootInFlight !== rec.jobId) this.startBoot(rec.jobId);
+    } else {
+      const container = this.ctx.container;
+      if (!container?.running) {
+        await this.finish(rec, { exitCode: -1, reason: "container exited mid-review" });
         return;
       }
-      if (fresh) {
-        rec.lastProgressAt = status.lastProgressAt ?? rec.lastProgressAt;
-        await this.ctx.storage.put("job", rec);
+      const status = await this.pollStatus(container);
+      if (status) {
+        if (status.done) {
+          await this.finish(rec, status.done);
+          return;
+        }
+        const fresh = status.lastProgressAt && status.lastProgressAt > rec.lastProgressAt;
+        if (fresh) {
+          rec.lastProgressAt = status.lastProgressAt ?? rec.lastProgressAt;
+          await this.ctx.storage.put("job", rec);
+        }
       }
     }
-    const now = Date.now();
     if (now - rec.lastProgressAt > STALE_MS) {
       await this.abort(rec, `no container progress for ${Math.round(STALE_MS / 60_000)}m`);
       return;
@@ -150,8 +177,17 @@ export class ReviewRunnerCore {
       await this.abort(rec, `review exceeded the ${Math.round(MAX_REVIEW_MS / 60_000)}m ceiling`);
       return;
     }
-    await ignored(container.setInactivityTimeout(INACTIVITY_MS));
+    await ignored(this.ctx.container?.setInactivityTimeout(INACTIVITY_MS) ?? Promise.resolve());
     await this.ctx.storage.setAlarm(now + ALARM_MS);
+  }
+
+  private startBoot(jobId: string): void {
+    this.bootInFlight = jobId;
+    this.ctx.waitUntil(
+      this.boot(jobId).finally(() => {
+        if (this.bootInFlight === jobId) this.bootInFlight = null;
+      }),
+    );
   }
 
   private async acceptJob(request: Request): Promise<Response> {
@@ -188,10 +224,12 @@ export class ReviewRunnerCore {
         req.event !== "command"
       )
         return json({ status: "already-reviewed" }, 200);
-      if (current?.state === "running" && current.req.head_sha === req.head_sha) {
-        void this.note(
-          req,
-          `a review for this head SHA is already running — duplicate trigger ignored`,
+      if (current && active(current) && current.req.head_sha === req.head_sha) {
+        this.ctx.waitUntil(
+          this.note(
+            req,
+            `a review for this head SHA is already running — duplicate trigger ignored`,
+          ),
         );
         return json({ status: "duplicate" }, 200);
       }
@@ -215,32 +253,84 @@ export class ReviewRunnerCore {
         if (live.draft && req.event !== "command")
           return json({ status: "ignored", reason: "draft" }, 200);
       }
-      if (current?.state === "running") await this.supersede(current, req);
+      if (current && active(current)) await this.supersede(current, req);
 
       if (!this.env.DEVIN_CREDENTIALS_TOML)
         return json({ status: "misconfigured", reason: "DEVIN_CREDENTIALS_TOML unset" }, 503);
+      if (!this.env.TELSTAR_GH_PAT && !this.env.TELSTAR_APP_PRIVATE_KEY)
+        return json({ status: "misconfigured", reason: "no github auth configured" }, 503);
+      if (!this.ctx.container)
+        return json({ status: "misconfigured", reason: "ctx.container absent" }, 503);
 
-      const credsHash = await sha256Hex(this.env.DEVIN_CREDENTIALS_TOML);
+      // Record-first: the job exists in storage before ANY fallible work,
+      // so the alarm can always time it out and fail it loudly. The token
+      // bookkeeping of a finished predecessor is carried over so boot() can
+      // still warm-reuse its container.
+      const rec: JobRecord = {
+        jobId: crypto.randomUUID(),
+        req,
+        state: "booting",
+        startedAt: Date.now(),
+        lastProgressAt: Date.now(),
+        finishedAt: null,
+        tokenIssuedAt: current?.tokenIssuedAt ?? null,
+        tokenExpiresAt: current?.tokenExpiresAt ?? null,
+        credsHash: current?.credsHash ?? "",
+        exitCode: null,
+        reviewUrl: null,
+        reason: null,
+      };
+      await this.ctx.storage.put("job", rec);
+      if (keys.length)
+        await this.ctx.storage.put("deliveries", [...seen, ...keys].slice(-DELIVERY_RING));
+      this.startBoot(rec.jobId);
+      await this.ctx.storage.setAlarm(Date.now() + ALARM_MS);
+      return json({ status: "started", job_id: rec.jobId }, 202);
+    });
+  }
+
+  // Background boot: mint → (re)start → waitReady → mark running → consume.
+  // Everything here is bounded (API timeouts, waitReady) and every failure
+  // finishes the job with an AWAITED note — the waitUntil keeps the
+  // invocation alive long enough for the comment to actually post. The
+  // generation+record guards make a superseded boot abandon quietly.
+  private async boot(jobId: string): Promise<void> {
+    // Guards the job is still ours to finish. The record check alone is
+    // sufficient: a supersede always rewrites the record (new jobId, or the
+    // old one marked failed), so a superseded boot abandons quietly. The
+    // container generation must NOT be consulted here — boot's own retire()
+    // during a cold start legitimately bumps it.
+    const failLoudly = async (reason: string): Promise<void> => {
+      const rec = await this.ctx.storage.get<JobRecord>("job");
+      if (!rec || rec.jobId !== jobId || !active(rec)) return;
+      if (this.ctx.container?.running) await this.retire(this.ctx.container, reason);
+      await this.finish(rec, { exitCode: -1, reason });
+    };
+    const current = async () => {
+      const rec = await this.ctx.storage.get<JobRecord>("job");
+      if (!rec || rec.jobId !== jobId || rec.state !== "booting") return null;
+      return rec;
+    };
+    try {
+      const rec = await current();
+      if (!rec) return;
       const container = this.ctx.container;
-      if (!container) return json({ status: "misconfigured", reason: "ctx.container absent" }, 503);
+      if (!container) return failLoudly("ctx.container absent");
 
+      const credsHash = await sha256Hex(this.env.DEVIN_CREDENTIALS_TOML ?? "");
       const warm =
         container.running &&
-        current?.tokenIssuedAt != null &&
-        (current.tokenExpiresAt === null ||
-          current.tokenExpiresAt - Date.now() > MAX_REVIEW_MS + TOKEN_MARGIN_MS) &&
-        current.credsHash === credsHash;
+        rec.tokenIssuedAt != null &&
+        (rec.tokenExpiresAt === null ||
+          rec.tokenExpiresAt - Date.now() > MAX_REVIEW_MS + TOKEN_MARGIN_MS) &&
+        rec.credsHash === credsHash;
 
       let mintedExpiresAt: number | null = null;
       if (!warm) {
         const image = container.images.base;
-        if (!image)
-          return json(
-            { status: "misconfigured", reason: "container image 'base' not declared" },
-            503,
-          );
-        const token = await this.mint(req);
-        if (token instanceof Response) return token;
+        if (!image) return failLoudly("container image 'base' not declared");
+        const token = await tokenForRepo(this.env, rec.req.owner, rec.req.repo).catch(() => null);
+        if (!token) return failLoudly("github auth failed — could not mint an installation token");
         mintedExpiresAt = token.expiresAt;
         if (container.running) await this.retire(container, "reconfigure");
         try {
@@ -249,61 +339,34 @@ export class ReviewRunnerCore {
             instance: "basic",
             enableInternet: true,
             env: {
-              DEVIN_CREDENTIALS_TOML: this.env.DEVIN_CREDENTIALS_TOML,
+              DEVIN_CREDENTIALS_TOML: this.env.DEVIN_CREDENTIALS_TOML ?? "",
               GH_TOKEN: token.token,
               ...(this.env.DEVIN_MODEL ? { DEVIN_MODEL: this.env.DEVIN_MODEL } : {}),
             },
           });
         } catch (err) {
-          console.error("telstar: container start failed", err);
-          return json({ status: "start-failed" }, 500);
+          return failLoudly(`container start failed: ${err instanceof Error ? err.message : String(err)}`);
         }
         await ignored(container.setInactivityTimeout(INACTIVITY_MS));
         try {
           await this.waitReady(container);
-        } catch (err) {
-          await this.retire(container, "listener never became ready");
-          void this.note(req, "the review container failed to start — check worker logs");
-          return json({ status: "start-failed", reason: String(err) }, 503);
+        } catch {
+          return failLoudly("the review container failed to start — listener never became ready");
         }
       }
 
-      const rec: JobRecord = {
-        jobId: crypto.randomUUID(),
-        req,
-        state: "running",
-        startedAt: Date.now(),
-        lastProgressAt: Date.now(),
-        finishedAt: null,
-        tokenIssuedAt: warm && current ? current.tokenIssuedAt : Date.now(),
-        tokenExpiresAt: warm && current ? current.tokenExpiresAt : mintedExpiresAt,
-        credsHash,
-        exitCode: null,
-        reviewUrl: null,
-        reason: null,
-      };
-      await this.ctx.storage.put("job", rec);
-      if (keys.length)
-        await this.ctx.storage.put("deliveries", [...seen, ...keys].slice(-DELIVERY_RING));
-      this.observeExit(rec.jobId);
-      await this.ctx.storage.setAlarm(Date.now() + ALARM_MS);
-      this.ctx.waitUntil(this.consumeJob(container, rec));
-      return json({ status: "started", job_id: rec.jobId, reused: warm }, 202);
-    });
-  }
-
-  private async mint(req: ReviewRequest) {
-    try {
-      const token = await tokenForRepo(this.env, req.owner, req.repo);
-      if (token) return token;
+      const ready = await current();
+      if (!ready) return; // superseded or finished while we booted
+      ready.state = "running";
+      ready.tokenIssuedAt = warm ? ready.tokenIssuedAt : Date.now();
+      ready.tokenExpiresAt = warm ? ready.tokenExpiresAt : mintedExpiresAt;
+      ready.credsHash = credsHash;
+      await this.ctx.storage.put("job", ready);
+      this.observeExit(ready.jobId);
+      await this.consumeJob(container, ready);
     } catch (err) {
-      console.error("telstar: token mint failed", err);
-      return json({ status: "upstream-error", reason: "github auth failed" }, 502);
+      await failLoudly(`boot error: ${err instanceof Error ? err.message : String(err)}`);
     }
-    return json(
-      { status: "misconfigured", reason: "no GitHub auth (TELSTAR_APP_* or TELSTAR_GH_PAT)" },
-      503,
-    );
   }
 
   // The progress channel: POST /job returns an NDJSON stream — heartbeat
@@ -366,7 +429,7 @@ export class ReviewRunnerCore {
 
   private async failRunning(jobId: string, reason: string): Promise<void> {
     const rec = await this.ctx.storage.get<JobRecord>("job");
-    if (!rec || rec.jobId !== jobId || rec.state !== "running") return;
+    if (!rec || rec.jobId !== jobId || !active(rec)) return;
     await this.finish(rec, { exitCode: -1, reason });
   }
 
@@ -477,7 +540,7 @@ export class ReviewRunnerCore {
     const settle = async (done: JobDone): Promise<void> => {
       if (gen !== this.generation) return;
       const rec = await this.ctx.storage.get<JobRecord>("job");
-      if (rec?.state !== "running") return;
+      if (!rec || !active(rec)) return;
       if (jobId !== undefined && rec.jobId !== jobId) return;
       await this.finish(rec, done);
     };

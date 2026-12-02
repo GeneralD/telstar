@@ -141,9 +141,19 @@ const makeCtx = (container?: FakeContainer) => {
 };
 
 const flush = async (pending: Promise<unknown>[]) => {
-  // Last pushed is consumeJob; monitor() stays pending by design.
-  await pending.at(-1);
+  // Boot chains (acceptJob order) sit at even indices: startBoot pushes the
+  // boot+consume promise first, observeExit pushes the never-resolving
+  // monitor after it. Awaiting every even entry settles all job work;
+  // monitors are skipped by design.
+  for (let i = 0; i < pending.length; i += 2) await pending[i]?.catch(() => {});
 };
+
+
+// Booting is async now (record-first lifecycle): acceptJob returns before the
+// container boot begins. booted() polls real timers until the boot reached
+// container.start — the fake's microtask-only path settles in one tick.
+const booted = async (c: FakeContainer, n = 1) =>
+  vi.waitFor(() => expect(c.starts).toHaveLength(n), { timeout: 2000, interval: 5 });
 
 // Bodies POSTed to the PR comments endpoint — the PR-side visibility path.
 const commentBodies = () =>
@@ -190,7 +200,7 @@ describe("ReviewRunnerCore /job", () => {
     const res = await runner.fetch(postJob());
     expect(res.status).toBe(202);
     expect(await res.json()).toMatchObject({ status: "started" });
-    expect(c.starts).toHaveLength(1);
+    await booted(c);
     expect(c.starts[0]?.env).toMatchObject({
       DEVIN_CREDENTIALS_TOML: "[devin]",
       GH_TOKEN: "pat-token",
@@ -236,6 +246,7 @@ describe("ReviewRunnerCore /job", () => {
     const { ctx, pending, rec } = makeCtx(c);
     const runner = new ReviewRunnerCore(ctx, makeEnv());
     await runner.fetch(postJob());
+    await booted(c);
     const dup = await runner.fetch(postJob());
     expect(await dup.json()).toMatchObject({ status: "duplicate" });
     expect(c.starts).toHaveLength(1);
@@ -255,13 +266,14 @@ describe("ReviewRunnerCore /job", () => {
     const { ctx, pending, rec } = makeCtx(c);
     const runner = new ReviewRunnerCore(ctx, makeEnv());
     await runner.fetch(postJob());
+    await booted(c);
     livePr.sha = "ffffffffffffffff"; // the PR's head moved between deliveries
     const res = await runner.fetch(postJob({ ...JOB, head_sha: "ffffffffffffffff" }));
     expect(res.status).toBe(202);
     expect(c.destroys.length).toBeGreaterThanOrEqual(1);
-    expect(c.starts).toHaveLength(2);
+    await booted(c, 2);
     streams.forEach((s) => s.close());
-    await pending.at(-1);
+    await flush(pending);
     expect(rec()).toMatchObject({ state: "running" });
     expect((rec()?.req as { head_sha: string }).head_sha).toBe("ffffffffffffffff");
     // The retired container's monitor must not post "exited mid-review" —
@@ -344,6 +356,7 @@ describe("ReviewRunnerCore /job", () => {
     const runner = new ReviewRunnerCore(ctx, makeEnv());
     livePr.sha = "ffffffffffffffff"; // head moved to H2 before H1 arrives
     await runner.fetch(postJob({ ...JOB, head_sha: "ffffffffffffffff", delivery: "g-h2" }));
+    await booted(c);
     livePr.sha = "ffffffffffffffff";
     const late = await runner.fetch(
       postJob({ ...JOB, head_sha: JOB.head_sha, delivery: "g-h1" }),
@@ -352,7 +365,7 @@ describe("ReviewRunnerCore /job", () => {
     expect(rec()?.state).toBe("running"); // H2 keeps running
     expect((rec()?.req as { head_sha: string }).head_sha).toBe("ffffffffffffffff");
     c.jobStream?.close();
-    await pending.at(-1);
+    await flush(pending);
   });
 
   it("ignores jobs for PRs that turned draft or closed before admission", async () => {
@@ -419,9 +432,8 @@ describe("ReviewRunnerCore warm reuse", () => {
       postJob({ ...JOB, head_sha: "aaaaaaaaaaaaaaaa" }),
     );
     expect(res.status).toBe(202);
-    expect(await res.json()).toMatchObject({ status: "started", reused: true });
-    expect(box.container.starts).toHaveLength(0); // no cold start, no new mint
     await flush(box.pending);
+    expect(box.container.starts).toHaveLength(0); // no cold start, no new mint
     expect(box.rec()).toMatchObject({ tokenExpiresAt: expiresAt });
   });
 
@@ -432,9 +444,8 @@ describe("ReviewRunnerCore warm reuse", () => {
       postJob({ ...JOB, head_sha: "bbbbbbbbbbbbbbbb" }),
     );
     expect(res.status).toBe(202);
-    expect(await res.json()).toMatchObject({ status: "started", reused: false });
-    expect(box.container.starts).toHaveLength(1);
     await flush(box.pending);
+    expect(box.container.starts).toHaveLength(1);
     expect(box.rec()).toMatchObject({ tokenExpiresAt: null }); // PAT mint
   });
 });
@@ -526,11 +537,14 @@ describe("ReviewRunnerCore container exit", () => {
     const { ctx, pending, rec } = makeCtx(c);
     const runner = new ReviewRunnerCore(ctx, makeEnv());
     await runner.fetch(postJob());
+    await booted(c);
     c.exit();
-    await pending[0]; // the monitor() chain finishes the record
-    expect(rec()).toMatchObject({ state: "failed", exitCode: -1 });
+    await vi.waitFor(() => expect(rec()).toMatchObject({ state: "failed", exitCode: -1 }), {
+      timeout: 2000,
+      interval: 5,
+    });
     c.jobStream?.close();
-    await pending.at(-1);
+    await flush(pending);
   });
 
   it("observes the NEW container after a supersede — its exit fails the new job", async () => {
@@ -545,17 +559,119 @@ describe("ReviewRunnerCore container exit", () => {
     const { ctx, pending, rec } = makeCtx(c);
     const runner = new ReviewRunnerCore(ctx, makeEnv());
     await runner.fetch(postJob());
+    await booted(c);
     livePr.sha = "ffffffffffffffff";
     await runner.fetch(postJob({ ...JOB, head_sha: "ffffffffffffffff" }));
+    await booted(c, 2);
     c.exit(); // the post-supersede container dies mid-review
-    await pending.at(-2); // the new monitor's settle chain
-    expect(rec()).toMatchObject({
-      state: "failed",
-      exitCode: -1,
-      reason: expect.stringContaining("exited mid-review"),
-    });
+    await vi.waitFor(
+      () =>
+        expect(rec()).toMatchObject({
+          state: "failed",
+          exitCode: -1,
+          reason: expect.stringContaining("exited mid-review"),
+        }),
+      { timeout: 2000, interval: 5 },
+    );
     streams.forEach((s) => s.close());
-    await pending.at(-1);
+    await flush(pending);
+  });
+});
+
+// waitReady polls every 250ms; advancing in poll-sized steps lets each
+// interleaved microtask chain settle inside fake time.
+const READY_STEP = 250;
+
+describe("ReviewRunnerCore stuck-boot self-healing", () => {
+  it("fails loudly with a PR comment when container start throws", async () => {
+    const c = makeContainer();
+    c.start = () => {
+      throw new Error("image pull exploded");
+    };
+    const { ctx, pending, rec } = makeCtx(c);
+    const runner = new ReviewRunnerCore(ctx, makeEnv());
+    const res = await runner.fetch(postJob());
+    expect(res.status).toBe(202); // admission is fast — the boot owns the failure
+    await flush(pending);
+    expect(rec()).toMatchObject({ state: "failed", exitCode: -1 });
+    expect(rec()?.reason).toEqual(expect.stringContaining("start failed"));
+    expect(commentBodies().some((b) => b.includes("review failed"))).toBe(true);
+  });
+
+  it("fails loudly when the listener never becomes ready", async () => {
+    const c = makeContainer();
+    c.getTcpPort = () => ({
+      fetch: () => {
+        throw new Error("connection refused");
+      },
+    });
+    const { ctx, pending, rec } = makeCtx(c);
+    vi.useFakeTimers();
+    try {
+      const runner = new ReviewRunnerCore(ctx, makeEnv());
+      const fetched = runner.fetch(postJob());
+      await vi.advanceTimersByTimeAsync(0); // let acceptJob + boot chain settle
+      await fetched;
+      for (let i = 0; i < 400; i++) await vi.advanceTimersByTimeAsync(READY_STEP);
+      const boot = pending[0];
+      if (!boot) throw new Error("no boot in flight");
+      await boot.catch(() => {});
+      expect(rec()).toMatchObject({ state: "failed" });
+      expect(rec()?.reason).toEqual(expect.stringContaining("failed to start"));
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("restarts a boot whose isolate died mid-boot (alarm recovery)", async () => {
+    const c = makeContainer();
+    const box = makeCtx(c);
+    // Seed a booting record as it exists after acceptJob, on a FRESH core —
+    // bootInFlight is null by construction, which is the eviction signature.
+    await box.ctx.storage.put("job", {
+      jobId: "j-boot",
+      req: JOB,
+      state: "booting",
+      startedAt: Date.now(),
+      lastProgressAt: Date.now(),
+      finishedAt: null,
+      tokenIssuedAt: null,
+      tokenExpiresAt: null,
+      credsHash: "",
+      exitCode: null,
+      reviewUrl: null,
+      reason: null,
+    });
+    c.running = true; // constructor recovery path arms the alarm
+    const runner = new ReviewRunnerCore(box.ctx, makeEnv());
+    await runner.alarm();
+    await booted(c);
+    expect(c.jobRequests).toHaveLength(1); // the restarted boot consumed the job
+    await flush(box.pending);
+    expect(box.rec()).toMatchObject({ state: "done", exitCode: 0 });
+  });
+
+  it("times out a boot that never converges instead of hanging silent", async () => {
+    const c = makeContainer();
+    const box = makeCtx(c);
+    await box.ctx.storage.put("job", {
+      jobId: "j-zombie",
+      req: JOB,
+      state: "booting",
+      startedAt: Date.now() - 11 * 60_000,
+      lastProgressAt: Date.now() - 11 * 60_000,
+      finishedAt: null,
+      tokenIssuedAt: null,
+      tokenExpiresAt: null,
+      credsHash: "",
+      exitCode: null,
+      reviewUrl: null,
+      reason: null,
+    });
+    await new ReviewRunnerCore(box.ctx, makeEnv()).alarm();
+    expect(box.rec()).toMatchObject({ state: "failed", exitCode: -1 });
+    expect(box.rec()?.reason).toEqual(expect.stringContaining("no container progress"));
+    expect(commentBodies().some((b) => b.includes("review failed"))).toBe(true);
   });
 });
 

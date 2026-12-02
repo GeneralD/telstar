@@ -35,6 +35,11 @@ COPY container/entrypoint.sh /entrypoint.sh
 COPY container/src/ /opt/telstar/
 RUN chmod +x /entrypoint.sh && chown -R node:node /home/node
 USER node
+# Free-model floor: the job body and the Worker's DEVIN_MODEL secret both
+# override this, but when neither says anything the image itself pins a free
+# swe-2-1 — devin's own CLI default is Cognition's to change and most tiers
+# are billed (swe-2, adaptive), so omitting --model was a silent cost leak.
+ENV DEVIN_MODEL=swe-2-1
 ENV PORT=8080
 EXPOSE 8080
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s \

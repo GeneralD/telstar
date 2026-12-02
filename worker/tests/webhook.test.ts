@@ -223,7 +223,7 @@ describe("POST /webhook pull_request", () => {
     const res = await post("pull_request", prPayload());
     expect(res.status).toBe(202);
     expect(jobs[0]).toMatchObject({
-      name: "GeneralD/telstar#7",
+      name: "v2/GeneralD/telstar#7",
       body: {
         owner: "GeneralD",
         repo: "telstar",
@@ -285,7 +285,7 @@ describe("POST /webhook pull_request", () => {
     };
     const res = await post("pull_request", payload);
     expect(res.status).toBe(202);
-    expect(jobs[0]?.name).toBe("jozobeer/thing#7");
+    expect(jobs[0]?.name).toBe("v2/jozobeer/thing#7");
   });
 
   it("drops unlisted owners when unlisted=deny", async () => {
@@ -311,7 +311,7 @@ describe("POST /webhook pull_request", () => {
       TELSTAR_OWNER_POLICY: undefined,
     });
     expect(res.status).toBe(202);
-    expect(jobs[0]?.name).toBe("stranger/thing#7");
+    expect(jobs[0]?.name).toBe("v2/stranger/thing#7");
   });
 
   it("fails closed on a malformed policy", async () => {
