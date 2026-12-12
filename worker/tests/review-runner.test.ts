@@ -204,6 +204,7 @@ describe("ReviewRunnerCore /job", () => {
     expect(c.starts[0]?.env).toMatchObject({
       DEVIN_CREDENTIALS_TOML: "[devin]",
       GH_TOKEN: "pat-token",
+      DEVIN_MODEL: "swe-2-1", // the free floor is always passed explicitly
     });
     expect(c.jobRequests[0]).toMatchObject({ owner: "GeneralD", pr_number: 7 });
     await flush(pending);
