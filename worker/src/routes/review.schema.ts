@@ -13,6 +13,12 @@ import telstarConfig from "../../../shared/telstar.json";
 // silently spend on paid models or pick something the plugin env lacks.
 export const FREE_MODELS = telstarConfig.models as [string, ...string[]];
 
+// The catalog's first entry is the canonical free floor — passed to the
+// container whenever neither the job body nor the worker secret names a
+// model. Omitting --model entirely leaves the choice to devin's own CLI
+// default, which is Cognition's to change and mostly billed.
+export const DEFAULT_MODEL = FREE_MODELS[0];
+
 export const reviewRequestSchema = z.object({
   owner: z.string().regex(/^[A-Za-z0-9-]{1,39}$/),
   repo: z.string().regex(/^[A-Za-z0-9._-]{1,100}$/),

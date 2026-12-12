@@ -25,7 +25,7 @@ import type { Env } from "./env";
 import { getPr, GitHubApiError, postPrComment, tokenForRepo } from "./lib/github-app";
 import { sha256Hex } from "./lib/bytes";
 import { ndjsonLines } from "./lib/ndjson";
-import { reviewRequestSchema, type ReviewRequest } from "./routes/review.schema";
+import { DEFAULT_MODEL, reviewRequestSchema, type ReviewRequest } from "./routes/review.schema";
 
 const LISTENER_PORT = 8080;
 const INACTIVITY_MS = 15 * 60_000; // container floor; renewed on progress
@@ -341,7 +341,11 @@ export class ReviewRunnerCore {
             env: {
               DEVIN_CREDENTIALS_TOML: this.env.DEVIN_CREDENTIALS_TOML ?? "",
               GH_TOKEN: token.token,
-              ...(this.env.DEVIN_MODEL ? { DEVIN_MODEL: this.env.DEVIN_MODEL } : {}),
+              // Passed unconditionally: whether the container runtime merges
+              // or replaces the image's ENV when start() carries an env dict
+              // is the runtime's choice, not something a free-model guarantee
+              // may rest on. Precedence: worker secret > the free floor.
+              DEVIN_MODEL: this.env.DEVIN_MODEL ?? DEFAULT_MODEL,
             },
           });
         } catch (err) {
