@@ -611,9 +611,10 @@ describe("ReviewRunnerCore stuck-boot self-healing", () => {
     try {
       const runner = new ReviewRunnerCore(ctx, makeEnv());
       const fetched = runner.fetch(postJob());
-      await vi.advanceTimersByTimeAsync(0); // let acceptJob + boot chain settle
-      await fetched;
+      // Pump timers BEFORE awaiting fetched: if admission needs a timer tick,
+      // awaiting it first deadlocks the test under fake timers.
       for (let i = 0; i < 400; i++) await vi.advanceTimersByTimeAsync(READY_STEP);
+      await fetched;
       const boot = pending[0];
       if (!boot) throw new Error("no boot in flight");
       await boot.catch(() => {});
