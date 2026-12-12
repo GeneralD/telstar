@@ -128,23 +128,23 @@ check_segments() {
   # option's inner letters (--force has an r) cannot satisfy the other side.
   rmsegs=$(printf '%s\n' "$segs" | grep -E "${prefix}[\"']?([^[:space:]]*/)?rm[\"']?[[:space:]]" || true)
   if [ -n "$rmsegs" ] \
-    && printf '%s\n' "$rmsegs" | grep -Eq '([[:space:]]|^)-[[:alnum:]]*[rR][[:alnum:]]*|--recursive([[:space:]]|$)' \
-    && printf '%s\n' "$rmsegs" | grep -Eq '([[:space:]]|^)-[[:alnum:]]*[fF][[:alnum:]]*|--force([[:space:]]|$)'; then
+    && grep -Eq '([[:space:]]|^)-[[:alnum:]]*[rR][[:alnum:]]*|--recursive([[:space:]]|$)' <<< "$rmsegs" \
+    && grep -Eq '([[:space:]]|^)-[[:alnum:]]*[fF][[:alnum:]]*|--force([[:space:]]|$)' <<< "$rmsegs"; then
     # shellcheck disable=SC2016  # backticks are markdown in the reason text
     what='`rm` with recursive+force flags'
-  elif printf '%s\n' "$segs" | grep -Eq "${prefix_nosudo}[\"']?([^[:space:]]*/)?(sudo|doas|pkexec)[\"']?([[:space:]]|$)"; then
+  elif grep -Eq "${prefix_nosudo}[\"']?([^[:space:]]*/)?(sudo|doas|pkexec)[\"']?([[:space:]]|$)" <<< "$segs"; then
     # shellcheck disable=SC2016
     what='`sudo`/`doas`/`pkexec`'
-  elif printf '%s\n' "$segs" | grep -Eq "${prefix}[\"']?([^[:space:]]*/)?git[\"']?${gopts}[[:space:]]+push([[:space:]]+-[^[:space:]]+)*[[:space:]]*(--force|-[[:alnum:]]*f[[:alnum:]]*)([[:space:]]|$)"; then
+  elif grep -Eq "${prefix}[\"']?([^[:space:]]*/)?git[\"']?${gopts}[[:space:]]+push([[:space:]]+-[^[:space:]]+)*[[:space:]]*(--force|-[[:alnum:]]*f[[:alnum:]]*)([[:space:]]|$)" <<< "$segs"; then
     # shellcheck disable=SC2016
     what='`git push --force`/`-f` (use `--force-with-lease`, or have the user push)'
-  elif printf '%s\n' "$segs" | grep -Eq "${prefix}[\"']?([^[:space:]]*/)?git[\"']?${gopts}[[:space:]]+reset([[:space:]]+-[^[:space:]]+)*[[:space:]]*--hard([[:space:]]|$)"; then
+  elif grep -Eq "${prefix}[\"']?([^[:space:]]*/)?git[\"']?${gopts}[[:space:]]+reset([[:space:]]+-[^[:space:]]+)*[[:space:]]*--hard([[:space:]]|$)" <<< "$segs"; then
     # shellcheck disable=SC2016
     what='`git reset --hard`'
-  elif printf '%s\n' "$segs" | grep -Eq "${prefix}[\"']?([^[:space:]]*/)?dd[\"']?[[:space:]].*of=/dev/"; then
+  elif grep -Eq "${prefix}[\"']?([^[:space:]]*/)?dd[\"']?[[:space:]].*of=/dev/" <<< "$segs"; then
     # shellcheck disable=SC2016
     what='`dd` writing to a device'
-  elif printf '%s\n' "$segs" | grep -Eq "${prefix}[\"']?([^[:space:]]*/)?(mkfs[a-zA-Z0-9._]*|mke2fs|mkdosfs|mkntfs|shutdown|reboot|halt|poweroff)[\"']?([[:space:]]|$)"; then
+  elif grep -Eq "${prefix}[\"']?([^[:space:]]*/)?(mkfs[a-zA-Z0-9._]*|mke2fs|mkdosfs|mkntfs|shutdown|reboot|halt|poweroff)[\"']?([[:space:]]|$)" <<< "$segs"; then
     # shellcheck disable=SC2016
     what='`mkfs`/`shutdown`/`reboot`/`halt`/`poweroff`'
   else
