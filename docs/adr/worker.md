@@ -30,6 +30,10 @@ zod-openapi/Drizzle/Scalar/pino payload. Three middlewares:
   WebCrypto typings).
 - Per-PR Durable Object named `{owner}/{repo}#{pr}`: same-SHA retry →
   `duplicate`; new SHA → `supersede` (old job failed, container destroyed).
+  A duplicate drops silently for automatic events (the webhook AND the
+  Actions caller both route the same PR event, so one duplicate is
+  structural, not a user action); the PR note posts only when an explicit
+  comment command hits it.
 - Inactivity design (#7): listener NDJSON heartbeats renew
   `setInactivityTimeout` (15m floor) while the DO is alive; a 60s storage
   alarm re-wakes an evicted DO which reconciles via GET /status; staleness
