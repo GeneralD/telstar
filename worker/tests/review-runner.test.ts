@@ -491,9 +491,9 @@ describe("ReviewRunnerCore alarm", () => {
   });
 
   it("aborts on staleness beyond the cutoff and reports PR-side", async () => {
-    const box = await seed(runningRec({ lastProgressAt: Date.now() - 11 * 60_000 }));
+    const box = await seed(runningRec({ lastProgressAt: Date.now() - 21 * 60_000 }));
     box.container.running = true;
-    box.container.status = { state: "running", last_progress_at: Date.now() - 11 * 60_000 };
+    box.container.status = { state: "running", last_progress_at: Date.now() - 21 * 60_000 };
     await new ReviewRunnerCore(box.ctx, makeEnv()).alarm();
     expect(box.container.destroys).toHaveLength(1);
     expect(box.rec()).toMatchObject({ state: "failed" });
@@ -660,8 +660,8 @@ describe("ReviewRunnerCore stuck-boot self-healing", () => {
       jobId: "j-zombie",
       req: JOB,
       state: "booting",
-      startedAt: Date.now() - 11 * 60_000,
-      lastProgressAt: Date.now() - 11 * 60_000,
+      startedAt: Date.now() - 21 * 60_000,
+      lastProgressAt: Date.now() - 21 * 60_000,
       finishedAt: null,
       tokenIssuedAt: null,
       tokenExpiresAt: null,

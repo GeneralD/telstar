@@ -37,3 +37,22 @@ setup() {
     "$plugin_dir/rootfs/" 2>/dev/null
   ! grep -rwEl 'jam' "$plugin_dir/rootfs/" 2>/dev/null
 }
+
+@test "devin config wires the progress hook before and after every tool" {
+  config="$plugin_dir/rootfs/home/node/.config/devin/config.json"
+  pre=$(jq '[.hooks.PreToolUse[]? | select((.matcher // "") == "") | .hooks[]? | select(.command == "~/.config/devin/hooks/progress.sh")] | length' "$config")
+  post=$(jq '[.hooks.PostToolUse[]? | select((.matcher // "") == "") | .hooks[]? | select(.command == "~/.config/devin/hooks/progress.sh")] | length' "$config")
+  [ "$pre" -eq 1 ]
+  [ "$post" -eq 1 ]
+}
+
+@test "progress hook touches an empty marker and never fails closed" {
+  hook="$plugin_dir/rootfs/home/node/.config/devin/hooks/progress.sh"
+  tmp="$(mktemp -d)"
+  printf '{"tool_input":{"secret":"payload-only"}}\n' |
+    env TELSTAR_PROGRESS_FILE="$tmp/nested/progress" "$hook"
+  [ -f "$tmp/nested/progress" ]
+  [ ! -s "$tmp/nested/progress" ]
+  printf '{}\n' | env -u TELSTAR_PROGRESS_FILE "$hook"
+  printf '{}\n' | env TELSTAR_PROGRESS_FILE="/dev/null/impossible" "$hook"
+}

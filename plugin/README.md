@@ -13,15 +13,18 @@ rootfs/home/node/
 ├── .config/
 │   ├── devin/
 │   │   ├── config.json        # authored: swe-2-1-medium default, permission
-│   │   │                      # policy, deny-guard hook, no machine wiring
+│   │   │                      # policy, deny/progress hooks, no machine wiring
 │   │   ├── AGENTS.md          # authored: review-only global rules
-│   │   ├── prompts/review.md  # authored: devin -p prompt template
 │   │   ├── rules/             # ported: gated rules subset
 │   │   ├── skills/
 │   │   │   ├── peer-review/SKILL.md           # the engine (ported)
 │   │   │   └── cross-repo-review/depths/      # ported depth checklists
 │   │   ├── agents/pr-reviewer.md              # ported, model pin stripped
-│   │   └── hooks/deny-guard.sh                # ported, +x, needs jq
+│   │   └── hooks/
+│   │       ├── deny-guard.sh                  # ported, +x, needs jq
+│   │       └── progress.sh                    # authored, +x, tool-activity marker
+│   ├── telstar/
+│   │   └── review-prompt.md   # authored: devin -p prompt template
 │   └── gh/
 │       ├── config.yml         # authored: `reaction` alias only
 │       └── bin/gh-reaction    # ported, +x — the reaction wrapper
@@ -88,7 +91,16 @@ skill dir makes the decoration gate find it.
 ### deny-guard: kept, and why
 
 The container is disposable, but the GitHub token inside it is real.
-`deny-guard` (the only hook wired in `config.json`) hard-blocks the
-irreversible commands — `git push --force`, `rm -rf`, `sudo`, device
-writes — regardless of the permission mode `devin -p` is invoked with.
-`git push` itself is a config `deny` so a review can never write history.
+`deny-guard` hard-blocks the irreversible commands — `git push --force`,
+`rm -rf`, `sudo`, device writes — regardless of the permission mode
+`devin -p` is invoked with. `git push` itself is a config `deny` so a
+review can never write history.
+
+### progress hook: authored, and why
+
+`devin -p` hides tool execution from its stdout, so stdout silence is not
+a liveness signal. `progress.sh` runs before and after every tool, drains
+the hook payload without recording it, and touches only
+`$TELSTAR_PROGRESS_FILE`, which the listener passes to the devin process.
+The listener reads that file's mtime as tool activity; no command text or
+tool output crosses into the progress file.

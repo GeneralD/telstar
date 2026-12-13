@@ -18,10 +18,12 @@ import { modelArgs } from "./argv.mjs";
 import { withRetry, REF_MISSING } from "./retry.mjs";
 import { loadModels } from "./config.mjs";
 import { buildPrompt } from "./prompt.mjs";
+import { fileProgressAt, mergedProgressAt } from "./progress.mjs";
 
 const PORT = Number(process.env.PORT ?? 8080);
 const HOME = process.env.HOME ?? "/home/node";
 const WORK_ROOT = process.env.TELSTAR_WORK_ROOT ?? "/tmp/telstar";
+const PROGRESS_FILE = process.env.TELSTAR_PROGRESS_FILE ?? join(WORK_ROOT, "devin-progress");
 const HEARTBEAT_MS = Number(process.env.TELSTAR_HEARTBEAT_MS ?? 15_000);
 const JOB_TIMEOUT_MS = Number(process.env.TELSTAR_JOB_TIMEOUT_MS ?? 55 * 60_000);
 const GIT_TIMEOUT_MS = Number(process.env.TELSTAR_GIT_TIMEOUT_MS ?? 120_000);
@@ -89,9 +91,11 @@ const validateJob = (v) => {
 
 const sanitize = (s) => s.replace(/[^A-Za-z0-9._-]+/g, "--");
 
-const run = (argv, { cwd, timeoutMs, onData }) =>
+const liveProgressAt = (job) => mergedProgressAt(job.last_progress_at, fileProgressAt(PROGRESS_FILE));
+
+const run = (argv, { cwd, timeoutMs, onData, env }) =>
   new Promise((resolve) => {
-    const child = spawn(argv[0], argv.slice(1), { cwd });
+    const child = spawn(argv[0], argv.slice(1), { cwd, env });
     let out = "";
     let err = "";
     child.stdout.on("data", (d) => {
@@ -176,10 +180,16 @@ const runJob = async (job, current) => {
     ...modelArgs(job, DEVIN_MODEL),
     ...DEVIN_EXTRA_ARGS,
   ];
-  // Progress is devin's output activity, NOT a timer — a hung process must
-  // read as stale (the DO aborts after 10m silent) instead of burning the
-  // full 50m ceiling behind unconditional heartbeats.
-  const r = await run(argv, { cwd: workdir, timeoutMs: JOB_TIMEOUT_MS, onData: progress });
+  // Progress is devin's activity, NOT a timer — stdout still counts, but
+  // print mode hides tool execution. The hook-touched progress file carries
+  // the Pre/PostToolUse signal, so quiet-but-active reviews stay alive while
+  // a hung process still reads as stale.
+  const r = await run(argv, {
+    cwd: workdir,
+    timeoutMs: JOB_TIMEOUT_MS,
+    onData: progress,
+    env: { ...process.env, TELSTAR_PROGRESS_FILE: PROGRESS_FILE },
+  });
   current.tail = r.out.slice(-65536);
   return { code: r.code ?? -1, url: extractUrl(r.out) };
 };
@@ -190,7 +200,7 @@ const snapshot = () =>
     head_sha: current.job.head_sha,
     state: current.state,
     started_at: current.started_at,
-    last_progress_at: current.last_progress_at,
+    last_progress_at: liveProgressAt(current),
     exit_code: current.exit_code,
     review_url: current.review_url,
     error: current.error,
@@ -201,6 +211,7 @@ const startJob = async (job, res) => {
   const send = (obj) => {
     if (!res.destroyed && res.writable) res.write(`${JSON.stringify(obj)}\n`);
   };
+  rmSync(PROGRESS_FILE, { force: true });
   current = {
     job,
     state: "running",
@@ -215,11 +226,12 @@ const startJob = async (job, res) => {
   // completion and stays answerable via /status — 'close' is not an abort.
   send({ type: "accepted", job_id: job.job_id });
   // The heartbeat stream stays timer-driven (it proves the listener is
-  // alive and keeps the stream hot) but the ts it carries only advances on
-  // real devin output — silence reads as silence in both the stream and
-  // /status, so the DO's staleness cutoff can finally fire.
+  // alive and keeps the stream hot) but the ts it carries advances only on
+  // observed devin activity — stdout/stderr or the hook-touched progress
+  // file. A quiet tool-running review stays fresh; a hung process does not.
   const heartbeat = setInterval(() => {
     if (current?.state === "running") {
+      current.last_progress_at = liveProgressAt(current);
       send({ type: "heartbeat", ts: current.last_progress_at });
     }
   }, HEARTBEAT_MS);
