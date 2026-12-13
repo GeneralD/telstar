@@ -579,10 +579,6 @@ describe("ReviewRunnerCore container exit", () => {
   });
 });
 
-// waitReady polls every 250ms; advancing in poll-sized steps lets each
-// interleaved microtask chain settle inside fake time.
-const READY_STEP = 250;
-
 describe("ReviewRunnerCore stuck-boot self-healing", () => {
   it("fails loudly with a PR comment when container start throws", async () => {
     const c = makeContainer();
@@ -607,22 +603,18 @@ describe("ReviewRunnerCore stuck-boot self-healing", () => {
       },
     });
     const { ctx, pending, rec } = makeCtx(c);
-    vi.useFakeTimers();
-    try {
-      const runner = new ReviewRunnerCore(ctx, makeEnv());
-      const fetched = runner.fetch(postJob());
-      // Pump timers BEFORE awaiting fetched: if admission needs a timer tick,
-      // awaiting it first deadlocks the test under fake timers.
-      for (let i = 0; i < 400; i++) await vi.advanceTimersByTimeAsync(READY_STEP);
-      await fetched;
-      const boot = pending[0];
-      if (!boot) throw new Error("no boot in flight");
-      await boot.catch(() => {});
-      expect(rec()).toMatchObject({ state: "failed" });
-      expect(rec()?.reason).toEqual(expect.stringContaining("failed to start"));
-    } finally {
-      vi.useRealTimers();
-    }
+    // Real timers with an injected small readiness budget. The fake-timer
+    // pumping this replaces deadlocked intermittently on CI (timed out at the
+    // 5s default on the deploy gate, never locally) — the interleaved
+    // real-async boot chain does not reliably settle inside fake time.
+    const runner = new ReviewRunnerCore(ctx, makeEnv(), { timeoutMs: 300, pollMs: 20 });
+    const res = await runner.fetch(postJob());
+    expect(res.status).toBe(202); // admission is fast — the boot owns the failure
+    const boot = pending[0];
+    if (!boot) throw new Error("no boot in flight");
+    await boot.catch(() => {});
+    expect(rec()).toMatchObject({ state: "failed" });
+    expect(rec()?.reason).toEqual(expect.stringContaining("failed to start"));
   });
 
   it("restarts a boot whose isolate died mid-boot (alarm recovery)", async () => {
