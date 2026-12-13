@@ -237,7 +237,7 @@ describe("ReviewRunnerCore /job", () => {
     expect(await res.json()).toMatchObject({ status: "misconfigured" });
   });
 
-  it("marks a same-SHA retry as duplicate while a job runs", async () => {
+  it("marks a same-SHA retry as duplicate while a job runs — silently for automatic events", async () => {
     const c = makeContainer();
     c.nextJob = () => {
       const s = openStream(); // never completes
@@ -248,12 +248,33 @@ describe("ReviewRunnerCore /job", () => {
     const runner = new ReviewRunnerCore(ctx, makeEnv());
     await runner.fetch(postJob());
     await booted(c);
+    // The App webhook AND the Actions caller both route the same pull_request
+    // event, so one duplicate lands on every PR — commenting it would be noise.
     const dup = await runner.fetch(postJob());
     expect(await dup.json()).toMatchObject({ status: "duplicate" });
     expect(c.starts).toHaveLength(1);
     c.jobStream?.close();
     await flush(pending);
     expect(rec()?.state).toBe("running");
+    expect(commentBodies().some((b) => b.includes("already running"))).toBe(false);
+  });
+
+  it("notes a same-SHA duplicate for an explicit command — the user sees nothing otherwise", async () => {
+    const c = makeContainer();
+    c.nextJob = () => {
+      const s = openStream(); // never completes
+      c.jobStream = s;
+      return s.stream;
+    };
+    const { ctx, pending } = makeCtx(c);
+    const runner = new ReviewRunnerCore(ctx, makeEnv());
+    await runner.fetch(postJob());
+    await booted(c);
+    const dup = await runner.fetch(postJob({ ...JOB, event: "command", command: "review" }));
+    expect(await dup.json()).toMatchObject({ status: "duplicate" });
+    c.jobStream?.close();
+    await flush(pending);
+    expect(commentBodies().some((b) => b.includes("already running"))).toBe(true);
   });
 
   it("supersedes a running job on a new head SHA", async () => {

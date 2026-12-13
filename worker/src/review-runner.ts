@@ -229,12 +229,18 @@ export class ReviewRunnerCore {
       )
         return json({ status: "already-reviewed" }, 200);
       if (current && active(current) && current.req.head_sha === req.head_sha) {
-        this.ctx.waitUntil(
-          this.note(
-            req,
-            `a review for this head SHA is already running — duplicate trigger ignored`,
-          ),
-        );
+        // Automatic events drop silently: the App webhook AND the Actions
+        // caller both route the same PR event, so one always lands while
+        // the other's job is in flight — the note would fire on every PR.
+        // The note stays for explicit commands only: the user typed it and
+        // otherwise sees nothing happen.
+        if (req.event === "command")
+          this.ctx.waitUntil(
+            this.note(
+              req,
+              `a review for this head SHA is already running — duplicate trigger ignored`,
+            ),
+          );
         return json({ status: "duplicate" }, 200);
       }
 

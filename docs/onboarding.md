@@ -56,7 +56,10 @@ update + redeploy, never a consumer-side file.
   a `synchronize` on an unchanged head never starts a second container. The
   delivery GUID lives outside the body HMAC, so the runner dedups the signed
   payload's fingerprint too: a captured body replayed under a fresh GUID
-  still drops.
+  still drops. A same-head `duplicate` while a job runs is silent for
+  automatic events; only an explicit comment command gets the
+  "already running" note, because the webhook and the Actions caller both
+  deliver every automatic event.
 - **Freshness is checked at serialized admission.** The runner resolves the
   live PR before accepting a job — a delayed or out-of-order delivery whose
   head the PR has moved past (`stale head`), that was closed, or that went
