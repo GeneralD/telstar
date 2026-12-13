@@ -30,7 +30,7 @@ import { DEFAULT_MODEL, reviewRequestSchema, type ReviewRequest } from "./routes
 const LISTENER_PORT = 8080;
 const INACTIVITY_MS = 15 * 60_000; // container floor; renewed on progress
 const ALARM_MS = 60_000; // DO self-wake cadence while a job runs
-const STALE_MS = 10 * 60_000; // no container progress → failed
+const STALE_MS = 20 * 60_000; // no container progress → failed; long test commands need headroom
 const MAX_REVIEW_MS = 50 * 60_000; // hard ceiling < 1h installation token
 const IDLE_KEEP_MS = 2 * 60_000; // post-done warm window for the next job
 const READY_TIMEOUT_MS = 90_000;
@@ -400,9 +400,9 @@ export class ReviewRunnerCore {
         };
         if (e.type === "heartbeat") {
           // Progress is the heartbeat's payload — the listener advances it
-          // only on real devin output. Receipt time would make the staleness
-          // cutoff un-fireable: the stream is timer-driven, so a hung devin
-          // would read as permanent progress and burn the full ceiling.
+          // only on observed devin activity. Receipt time would make the
+          // staleness cutoff un-fireable: the stream is timer-driven, so a
+          // hung devin would read as permanent progress and burn the ceiling.
           const progress = await this.touch(rec, typeof e.ts === "number" ? e.ts : undefined);
           if (!progress) return; // superseded or finalized elsewhere
           if (Date.now() - lastRenew > INACTIVITY_MS / 2) {

@@ -33,7 +33,8 @@ zod-openapi/Drizzle/Scalar/pino payload. Three middlewares:
 - Inactivity design (#7): listener NDJSON heartbeats renew
   `setInactivityTimeout` (15m floor) while the DO is alive; a 60s storage
   alarm re-wakes an evicted DO which reconciles via GET /status; staleness
-  cutoff 10m; hard ceiling 50m — under the 1h installation-token lifetime
+  cutoff 20m (long test commands need headroom); hard ceiling 50m — under
+  the 1h installation-token lifetime
   (2m post-done warm window; warm reuse only when the current token
   outlives the 50m ceiling plus a 5m margin — a PAT never expires).
 - GitHub App `telstar-review` (bot login `telstar-review[bot]`): the key is

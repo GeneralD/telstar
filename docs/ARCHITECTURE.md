@@ -41,6 +41,7 @@ graph LR
 - `container/src/argv.mjs`
 - `container/src/config.mjs`
 - `container/src/listener.mjs`
+- `container/src/progress.mjs`
 - `container/src/prompt.mjs`
 - `container/src/retry.mjs`
 
@@ -54,6 +55,7 @@ graph LR
 - `plugin/rootfs/home/node/.config/devin/agents/pr-reviewer.md`
 - `plugin/rootfs/home/node/.config/devin/config.json`
 - `plugin/rootfs/home/node/.config/devin/hooks/deny-guard.sh`
+- `plugin/rootfs/home/node/.config/devin/hooks/progress.sh`
 - `plugin/rootfs/home/node/.config/devin/rules/dart-conventions.md`
 - `plugin/rootfs/home/node/.config/devin/rules/doc-invariant-sync.md`
 - `plugin/rootfs/home/node/.config/devin/rules/external-input.md`

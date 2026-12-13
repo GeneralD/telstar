@@ -105,6 +105,26 @@
             "timeout": 10
           }
         ]
+      },
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "~/.config/devin/hooks/progress.sh",
+            "timeout": 5
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "~/.config/devin/hooks/progress.sh",
+            "timeout": 5
+          }
+        ]
       }
     ]
   },
