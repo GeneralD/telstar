@@ -107,6 +107,10 @@ export class ReviewRunnerCore {
   constructor(
     private readonly ctx: RunnerCtx,
     private readonly env: Env,
+    // Test seam: readiness timing is constructor-injected so a test can run
+    // the never-ready path on real timers — pumping 90s of fake time through
+    // an interleaved real-async boot chain deadlocked intermittently on CI.
+    private readonly ready = { timeoutMs: READY_TIMEOUT_MS, pollMs: READY_POLL_MS },
   ) {
     const container = ctx.container;
     if (container?.running) {
@@ -517,7 +521,7 @@ export class ReviewRunnerCore {
   }
 
   private async waitReady(container: RunnerContainer): Promise<void> {
-    const deadline = Date.now() + READY_TIMEOUT_MS;
+    const deadline = Date.now() + this.ready.timeoutMs;
     const port = container.getTcpPort(LISTENER_PORT);
     // Sequential by design: a readiness probe only makes sense one at a time.
     while (Date.now() < deadline) {
@@ -530,9 +534,9 @@ export class ReviewRunnerCore {
       } catch {
         // port not listening yet — readiness probes may only retry
       }
-      await sleep(READY_POLL_MS);
+      await sleep(this.ready.pollMs);
     }
-    throw new Error("container listener not ready within 90s");
+    throw new Error(`container listener not ready within ${this.ready.timeoutMs}ms`);
   }
 
   // Deliberate teardown: bumps the generation first so the retiring
